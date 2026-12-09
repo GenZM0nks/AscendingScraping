@@ -1,0 +1,107 @@
+"""
+   Sending with per-host spacing between requests, plus retries with backoff.
+"""
+
+from __future__ import annotations
+
+import time
+
+# Very odd import, I know, but more helpful than manually writing it
+from email.utils import parsedate_to_datetime
+
+import httpx
+
+from ascendingscraping.config.config import PolitenessConfiguration
+from ascendingscraping.domain.url import URL
+
+RETRY_STATUSES = {429, 500, 502, 503, 504}
+
+
+class PoliteRequester:
+    def __init__(self,
+                 polite_configuration: PolitenessConfiguration,
+                 *,
+                 sleep=time.sleep,
+                 clock=time.monotonic):
+        self.polite_configuration = polite_configuration
+        self._sleep = sleep
+        self._clock = clock
+        self._next_allowed: dict[str, float] = {}
+        # Above dict is host -> earliest time of next request
+
+    def delay_for(self, crawl_delay: float | None) -> float:
+        # Config delay clamped to robots.txt's Crawl-delay if present
+        if crawl_delay:
+            return max(self.polite_configuration.delay_seconds,
+                       min(
+                           crawl_delay,
+                           self.polite_configuration.max_crawl_delay_seconds
+                       )
+                       )
+
+        return self.polite_configuration.delay_seconds
+
+    def _wait_turn(self, host: str, delay: float) -> None:
+        wait = self._next_allowed.get(host, 0.0) - self._clock()
+        if wait > 0:
+            self._sleep(wait)
+        self._next_allowed[host] = self._clock() + delay
+
+    def send(
+            self,
+            client: httpx.Client,
+            url: URL, *,
+            crawl_delay: float | None = None
+    ) -> httpx.Response:
+        delay = self.delay_for(crawl_delay)
+        attempt = 0
+
+        while True:
+            self._wait_turn(url.host, delay)
+
+            try:
+                resp = client.get(url.raw)
+            except httpx.TransportError:
+                if attempt >= self.polite_configuration.max_retries:
+                    print(f"No OK after \
+                          {self.polite_configuration.max_retries} \
+                          tries"
+                          )
+
+                    return None
+
+                attempt += 1
+                self._sleep(min(2**attempt, 30))
+                continue
+
+            if (resp.status_code in RETRY_STATUSES
+                    and attempt < self.polite_configuration.max_retries):
+                attempt += 1
+                self._sleep(_retry_after(resp) or min(2**attempt, 30))
+                continue
+
+            return resp
+
+
+def _retry_after(resp: httpx.Response) -> float | None:
+    # value is either a delay in seconds or a timestamp
+    value = resp.headers.get("Retry-After")
+    max_retry_delay = 120.0
+
+    if not value:
+        return None
+
+    try:
+        return min(float(value), max_retry_delay)  # try seconds
+    except ValueError:
+        try:  # try datetime
+            return max(
+                0.0,
+                min(
+                    parsedate_to_datetime(value).timestamp() - time.time(),
+                    max_retry_delay
+                )
+            )
+        except (TypeError, ValueError):  # neither parsed
+            print("Didn't receive a delay in seconds or as a datetime")
+            return None
