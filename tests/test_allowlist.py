@@ -5,6 +5,7 @@ import pytest
 from ascendingscraping.domain.url import URL
 from ascendingscraping.domain.allowlist import Allowlist, AllowlistEntry
 
+
 def test_permits_url_on_same_host_when_patterns_are_empty():
     entry = AllowlistEntry(name="service", base_url="https://example.com")
 
@@ -32,7 +33,10 @@ def test_any_matching_pattern_permits_url():
     entry = AllowlistEntry(
         name="service",
         base_url="https://example.com",
-        url_allow=(r"^https://example.com/v1/", r"^https://example.com/health$"),
+        url_allow=(
+            r"^https://example.com/v1/",
+            r"^https://example.com/health$"
+        ),
     )
 
     assert entry.permits(URL("https://example.com/health"))

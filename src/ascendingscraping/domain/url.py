@@ -1,4 +1,4 @@
-"""URL: a validated absolute http(s) URL with the parts the other pieces need."""
+"""URL: a validated absolute http(s) URL with all parts."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ class URL:
         return urlsplit(self.raw).scheme
 
     @property
-    def host(self) -> str: # hostname is the domain name 
+    def host(self) -> str:  # hostname is the domain name
         return urlsplit(self.raw).hostname or ""
 
     @property
@@ -36,10 +36,10 @@ class URL:
         return (p.path or "/") + (f"?{p.query}" if p.query else "")
 
     def with_params(self, params: dict | None) -> URL:
-        """Append query parameters, so robots/allowlist checks the real request URL."""
+        """Append query parameters, so robots/allowlist checks the real URL."""
         if not params:
             return self
-        
+
         p = urlsplit(self.raw)
         extra = urlencode({k: v for k, v in params.items() if v is not None})
         query = f"{p.query}&{extra}" if p.query else extra

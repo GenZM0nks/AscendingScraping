@@ -15,7 +15,7 @@ class AllowlistEntry:
     name: str
     base_url: str
     api: dict[str, Any] = field(default_factory=dict)  # api in config
-    url_allow: tuple[str, ...] = ()  # regexes from config; empty => anything on the host
+    url_allow: tuple[str, ...] = ()  # regexes from config; empty => anything
 
     @property
     def host(self) -> str:
@@ -28,7 +28,7 @@ class AllowlistEntry:
             return True  # the domain's own API endpoint
         if not self.url_allow:
             return True
-        
+
         decoded = unquote(url.raw)
         return any(re.search(p, decoded) for p in self.url_allow)
 
