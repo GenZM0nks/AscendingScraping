@@ -1,0 +1,108 @@
+"""ChatGPT wrote these tests. I just reviewed and refined them."""
+
+import pytest
+
+from ascendingscraping.domain.url import URL
+from ascendingscraping.domain.allowlist import Allowlist, AllowlistEntry
+
+def test_permits_url_on_same_host_when_patterns_are_empty():
+    entry = AllowlistEntry(name="service", base_url="https://example.com")
+
+    assert entry.permits(URL("https://example.com/anything"))
+
+
+def test_rejects_url_on_different_host():
+    entry = AllowlistEntry(name="service", base_url="https://example.com")
+
+    assert not entry.permits(URL("https://other.example/path"))
+
+
+def test_url_allow_pattern_must_match():
+    entry = AllowlistEntry(
+        name="service",
+        base_url="https://example.com",
+        url_allow=(r"^https://example.com/public/",),
+    )
+
+    assert entry.permits(URL("https://example.com/public/items"))
+    assert not entry.permits(URL("https://example.com/private/items"))
+
+
+def test_any_matching_pattern_permits_url():
+    entry = AllowlistEntry(
+        name="service",
+        base_url="https://example.com",
+        url_allow=(r"^https://example.com/v1/", r"^https://example.com/health$"),
+    )
+
+    assert entry.permits(URL("https://example.com/health"))
+    assert entry.permits(URL("https://example.com/v1/health"))
+    assert not entry.permits(URL("https://example.com/private"))
+
+
+def test_url_allow_pattern_is_applied_to_decoded_url():
+    entry = AllowlistEntry(
+        name="service",
+        base_url="https://example.com",
+        url_allow=(r"^https://example.com/public files/",),
+    )
+
+    assert entry.permits(URL("https://example.com/public%20files/item"))
+
+
+def test_api_endpoint_is_permitted_without_matching_url_allow():
+    entry = AllowlistEntry(
+        name="service",
+        base_url="https://example.com",
+        api={"url": "https://example.com/api"},
+        url_allow=(r"^https://example.com/public/",),
+    )
+
+    assert entry.permits(URL("https://example.com/api"))
+    assert not entry.permits(URL("https://example.com/private"))
+
+
+def test_api_endpoint_match_ignores_query_string():
+    entry = AllowlistEntry(
+        name="service",
+        base_url="https://example.com",
+        api={"url": "https://example.com/api"},
+        url_allow=(r"^https://example.com/public/",),
+    )
+
+    assert entry.permits(URL("https://example.com/api?key=value"))
+
+
+def test_api_endpoint_match_does_not_match_a_different_path():
+    entry = AllowlistEntry(
+        name="service",
+        base_url="https://example.com",
+        api={"url": "/api"},
+        url_allow=(r"^https://example.com/public/",),
+    )
+
+    assert not entry.permits(URL("https://example.com/api/extra"))
+
+
+def test_allowlist_rejects_duplicate_names():
+    entries = [
+        AllowlistEntry(name="service", base_url="https://one.example"),
+        AllowlistEntry(name="service", base_url="https://two.example"),
+    ]
+
+    with pytest.raises(ValueError, match="names must be unique"):
+        Allowlist(entries)
+
+
+def test_get_returns_entry_with_matching_name():
+    entry = AllowlistEntry(name="service", base_url="https://example.com")
+    allowlist = Allowlist([entry])
+
+    assert allowlist.get("service") is entry
+
+
+def test_get_raises_for_unknown_name():
+    allowlist = Allowlist([])
+
+    with pytest.raises(KeyError, match="not on the allowlist"):
+        allowlist.get("missing")
