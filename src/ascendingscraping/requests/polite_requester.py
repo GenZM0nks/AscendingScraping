@@ -60,7 +60,7 @@ class PoliteRequester:
             self._wait_turn(url.host, delay)
 
             try:
-                resp = client.get(url.raw)
+                response = client.get(url.raw)
             except httpx.TransportError:
                 if attempt >= self.polite_configuration.max_retries:
                     print(f"No OK after \
@@ -74,18 +74,18 @@ class PoliteRequester:
                 self._sleep(min(2**attempt, 30))
                 continue
 
-            if (resp.status_code in RETRY_STATUSES
+            if (response.status_code in RETRY_STATUSES
                     and attempt < self.polite_configuration.max_retries):
                 attempt += 1
-                self._sleep(_retry_after(resp) or min(2**attempt, 30))
+                self._sleep(_retry_after(response) or min(2**attempt, 30))
                 continue
 
-            return resp
+            return response
 
 
-def _retry_after(resp: httpx.Response) -> float | None:
+def _retry_after(response: httpx.Response) -> float | None:
     # value is either a delay in seconds or a timestamp
-    value = resp.headers.get("Retry-After")
+    value = response.headers.get("Retry-After")
     max_retry_delay = 120.0
 
     if not value:
