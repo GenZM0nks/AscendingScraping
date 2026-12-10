@@ -32,7 +32,7 @@ def test_domain_returns_named_domain(session):
 
 
 def test_domain_raises_key_error_for_unknown_name(session):
-    instance, *_ = session
+    instance, _ = session
 
     with pytest.raises(KeyError, match="'missing' is not on the allowlist"):
         instance.domain("missing")
