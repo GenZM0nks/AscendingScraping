@@ -9,6 +9,7 @@ politeness:
   max_crawl_delay_seconds: 30   # a robots.txt Crawl-delay is honoured up to this cap
   timeout_seconds: 20.0
   max_retries: 3                # on 429/5xx and network errors
+  max_redirects: 3              # redirects followed per request before giving up
 
 allowlist:
   - name: da.wikipedia
