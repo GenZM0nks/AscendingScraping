@@ -134,7 +134,7 @@ class PoliteRequester:
             # NOT LIKE str.join()!
             # If relative, add to the existing URL.
             # If not, use the new absolute URL from location.
-            url = response.url.join(location)
+            url = URL(response.url.join(location))
             redirects_followed += 1
 
 
@@ -171,7 +171,8 @@ def _retry_after(response: httpx.Response) -> float | None:
     try:  # try seconds
         seconds = float(value)
         return (
-            min(seconds, max_retry_delay) if seconds > 0.0 else max_retry_delay
+            min(seconds, max_retry_delay) if (
+                seconds >= 0.0) else max_retry_delay
         )
 
     except ValueError:
