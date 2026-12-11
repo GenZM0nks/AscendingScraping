@@ -1,0 +1,115 @@
+"""Object to hold the config at runtime."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import math
+from pathlib import Path
+from typing import Any, Mapping
+
+import yaml
+
+from ascendingscraping.domain.allowlist import Allowlist, AllowlistEntry
+
+DEFAULT_CONFIG = Path(__file__).resolve().parents[3] / "config.yaml"
+
+
+@dataclass(frozen=True)
+class PolitenessConfiguration:
+    delay_seconds: float = 1.0
+    max_crawl_delay_seconds: float = 30.0
+    timeout_seconds: float = 20.0
+    max_retries: int = 3
+    max_redirects: int = 3
+
+
+@dataclass(frozen=True)
+class Configuration:
+    user_agent: str
+    max_pages: int
+    politeness: PolitenessConfiguration
+    allowlist: Allowlist
+
+
+# _ for "private" functions
+def _positive_number(
+    raw: Mapping[str, Any],
+    key: str,
+    default: float,
+) -> float | None:
+    value = raw.get(key, default)  # Set default value if key was missing
+    if value is None:
+        print(f"{key} was None, using default")
+        return default
+
+    # bool is a subclass of int in case you're wondering about the first check
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        print(f"{key} was not a number, using default")
+        return default
+
+    value = float(value)
+    if not math.isfinite(value):
+        print(f"{key} was not finite, using default")
+        return default
+
+    return max(1.0, value)
+
+
+def _enforce_minimum_politeness_config(
+    configuration_yaml_raw: dict[str, Any],
+) -> PolitenessConfiguration:
+    defaults = PolitenessConfiguration()
+
+    delay_seconds = _positive_number(
+        configuration_yaml_raw, "delay_seconds", defaults.delay_seconds)
+    crawl_delay = _positive_number(
+        configuration_yaml_raw,
+        "max_crawl_delay_seconds",
+        defaults.max_crawl_delay_seconds
+    )
+    timeout = _positive_number(
+        configuration_yaml_raw, "timeout_seconds", defaults.timeout_seconds)
+    retries = _positive_number(
+        configuration_yaml_raw, "max_retries", defaults.max_retries)
+    redirects = _positive_number(
+        configuration_yaml_raw, "max_redirects", defaults.max_redirects)
+
+    # I know the max_retries line is borderline criminal, but saves duplication
+    return PolitenessConfiguration(
+        delay_seconds,
+        crawl_delay,
+        timeout,
+        math.ceil(retries),
+        math.ceil(redirects),
+    )
+
+
+def load_config(path: str | Path | None = None) -> Configuration:
+    with open(path or DEFAULT_CONFIG, encoding="utf-8") as f:
+        raw = yaml.safe_load(f) or {}
+
+    user_agent = (raw.get("user_agent") or "").strip()
+    if not user_agent:
+        raise ValueError("user_agent is required")
+
+    max_pages = int(raw.get("max_pages", 50))
+    if max_pages < 1:
+        raise ValueError("max_pages must be >= 1")
+
+    entries = [
+        AllowlistEntry(
+            name=e["name"],
+            base_url=e["base_url"],
+            api=e.get("api") or {},
+            url_allow=tuple(e.get("url_allow") or ()),
+        )
+        for e in raw.get("allowlist") or []
+    ]
+
+    return Configuration(
+        user_agent=user_agent,
+        max_pages=max_pages,
+        politeness=_enforce_minimum_politeness_config(
+            raw.get("politeness") or {}),
+        allowlist=Allowlist(entries),
+    )

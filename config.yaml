@@ -1,0 +1,53 @@
+# Wikimedia requires a descriptive UA with contact info (meta.wikimedia.org/wiki/User-Agent_policy).
+user_agent: "AscendingMonkScraper/0.1 (+https://github.com/GenZM0nks/AscendingScraping; mailto:masc1001@stud.ek.dk) httpx"
+
+# Max pages to be fetched from a domain (excluding robots.txt)
+max_pages: 50
+
+politeness:
+  delay_seconds: 1.0            # min. gap between requests to the same host
+  max_crawl_delay_seconds: 30   # a robots.txt Crawl-delay is honoured up to this cap
+  timeout_seconds: 20.0
+  max_retries: 3                # on 429/5xx and network errors
+  max_redirects: 3              # redirects followed per request before giving up
+
+allowlist:
+  - name: da.wikipedia
+    base_url: https://da.wikipedia.org
+    url_allow: ['^https://da\.wikipedia\.org/wiki/'] # A regex, \ is an escape character, ^ means match beginning.
+    api: 
+      type: mediawiki
+      url: https://da.wikipedia.org/w/api.php
+      check_robots: false
+
+  - name: en.wikipedia
+    base_url: https://en.wikipedia.org
+    url_allow: ['^https://en\.wikipedia\.org/wiki/']
+    api: 
+      type: mediawiki
+      url: https://en.wikipedia.org/w/api.php
+      check_robots: false
+
+  - name: da.wiktionary
+    base_url: https://da.wiktionary.org
+    url_allow: ['^https://da\.wiktionary\.org/wiki/']
+    api: 
+      type: mediawiki
+      url: https://da.wiktionary.org/w/api.php
+      check_robots: false
+
+  - name: en.wiktionary
+    base_url: https://en.wiktionary.org
+    url_allow: ['^https://en\.wiktionary\.org/wiki/']
+    api: 
+      type: mediawiki
+      url: https://en.wiktionary.org/w/api.php
+      check_robots: false
+
+  - name: ms-learn
+    base_url: https://learn.microsoft.com
+    url_allow: ['^https://learn\.microsoft\.com/(en-us|da-dk)/'] # (en-us|da-dk) is a capture group, pipe means OR.
+    api:
+      type: mslearn
+      url: https://learn.microsoft.com/api/search
+      locales: {en: en-us, da: da-dk}   # first one is the default
