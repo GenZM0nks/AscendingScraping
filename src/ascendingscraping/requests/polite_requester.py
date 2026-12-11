@@ -29,8 +29,8 @@ class PoliteRequester:
         self._sleep = sleep
         self._clock = clock
         self._next_allowed: dict[str, float] = {}
-        self._last_started: dict[str, float] = {}
         # Above dict is host -> earliest time of next request
+        self._last_started: dict[str, float] = {}
 
     def delay_for(self, crawl_delay: float | None) -> float:
         # Config delay clamped to robots.txt's Crawl-delay if present
