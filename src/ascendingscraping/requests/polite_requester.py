@@ -16,6 +16,10 @@ from ascendingscraping.domain.url import URL
 
 RETRY_STATUSES = {429, 500, 502, 503, 504}
 
+# mediawiki.org/wiki/Manual:Maxlag_parameter asks for at least 5 s between
+# retries, even if Retry-After says less.
+MIN_MAXLAG_WAIT_SECONDS = 5.0
+
 
 class RetryAfterParseFailed(Exception):
     """Couldn't parse Retry-After value as secons or datetime"""
@@ -103,6 +107,15 @@ class PoliteRequester:
                     self._sleep(_retry_after(response) or min(2**attempt, 30))
                     continue
 
+                if (_is_maxlag(response)
+                        and attempt < self.polite_configuration.max_retries):
+                    attempt += 1
+                    self._sleep(max(
+                        _retry_after(response) or 0.0,
+                        MIN_MAXLAG_WAIT_SECONDS
+                    ))
+                    continue
+
                 break
 
             location = response.headers.get("Location")
@@ -125,6 +138,28 @@ class PoliteRequester:
             redirects_followed += 1
 
 
+def _is_maxlag(response: httpx.Response) -> bool:
+    # MediaWiki reports database lag as HTTP 200 with a JSON error body:
+    # {"error": {"code": "maxlag", "info": "...", "lag": ..., ...}}
+    if response.status_code != 200:
+        return False
+
+    # Avoid parsing every HTML page as JSON
+    if "application/json" not in response.headers.get("Content-Type", ""):
+        return False
+
+    try:
+        body = response.json()
+    except ValueError:
+        return False
+
+    if not isinstance(body, dict):
+        return False
+
+    error = body.get("error")
+    return isinstance(error, dict) and error.get("code") == "maxlag"
+
+
 def _retry_after(response: httpx.Response) -> float | None:
     # value is either a delay in seconds or a timestamp
     value = response.headers.get("Retry-After")
@@ -134,8 +169,10 @@ def _retry_after(response: httpx.Response) -> float | None:
         return None
 
     try:  # try seconds
-        return (min(float(value), max_retry_delay) if value > 0.0
-                else max_retry_delay)
+        seconds = float(value)
+        return (
+            min(seconds, max_retry_delay) if seconds > 0.0 else max_retry_delay
+        )
 
     except ValueError:
         try:  # try datetime

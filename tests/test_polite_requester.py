@@ -108,3 +108,70 @@ def test_send_waits_for_next_request_to_same_host(config, fake_time):
     requester.send(client, URL("https://example.com/two"))
 
     assert state["slept"] == [config.delay_seconds]
+
+
+def _maxlag_response(retry_after: str | None = None) -> httpx.Response:
+    headers = {"X-Database-Lag": "7"}
+    if retry_after is not None:
+        headers["Retry-After"] = retry_after
+
+    return httpx.Response(
+        200,
+        headers=headers,
+        json={"error": {
+            "code": "maxlag", "info": "Waiting for db1: 7 seconds lagged"
+        }},
+    )
+
+
+def test_send_retries_maxlag_using_retry_after(config, fake_time):
+    state, clock, sleep = fake_time
+    requester = PoliteRequester(config, clock=clock, sleep=sleep)
+    success_response = httpx.Response(200, json={"query": {}})
+    client = Mock()
+    client.get.side_effect = [_maxlag_response("8"), success_response]
+
+    result = requester.send(client, URL("https://example.com/w/api.php"))
+
+    assert result is success_response
+    assert client.get.call_count == 2
+    assert state["slept"] == [8.0]
+
+
+def test_send_waits_at_least_five_seconds_on_maxlag(config, fake_time):
+    state, clock, sleep = fake_time
+    requester = PoliteRequester(config, clock=clock, sleep=sleep)
+    client = Mock()
+    client.get.side_effect = [_maxlag_response("1"), httpx.Response(200)]
+
+    requester.send(client, URL("https://example.com/w/api.php"))
+
+    assert state["slept"] == [requester_module.MIN_MAXLAG_WAIT_SECONDS]
+
+
+def test_send_returns_maxlag_response_after_exhausting_retries(
+    config, fake_time
+):
+    _, clock, sleep = fake_time
+    requester = PoliteRequester(config, clock=clock, sleep=sleep)
+    client = Mock()
+    client.get.side_effect = lambda _: _maxlag_response()
+
+    result = requester.send(client, URL("https://example.com/w/api.php"))
+
+    assert result.json()["error"]["code"] == "maxlag"
+    assert client.get.call_count == config.max_retries + 1
+
+
+def test_send_does_not_retry_other_api_errors(config, fake_time):
+    state, clock, sleep = fake_time
+    requester = PoliteRequester(config, clock=clock, sleep=sleep)
+    response = httpx.Response(200, json={"error": {"code": "badvalue"}})
+    client = Mock()
+    client.get.return_value = response
+
+    assert requester.send(
+        client, URL("https://example.com/w/api.php")
+    ) is response
+    assert client.get.call_count == 1
+    assert state["slept"] == []
