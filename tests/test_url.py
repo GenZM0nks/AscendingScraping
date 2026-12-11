@@ -14,3 +14,12 @@ def test_url_fields_parse_as_expected():
 
     with pytest.raises(ValueError):
         URL("ftp://x.org/")
+
+
+@pytest.mark.parametrize("raw", [
+    "https://x.org/public/../private",
+    "https://x.org/public/%2e%2E/private",
+    "https://X.org:443/public/./../private",
+])
+def test_url_is_normalized(raw):
+    assert URL(raw).raw == "https://x.org/private"
