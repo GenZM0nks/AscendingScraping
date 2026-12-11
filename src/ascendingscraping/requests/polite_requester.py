@@ -27,6 +27,7 @@ class PoliteRequester:
         self._sleep = sleep
         self._clock = clock
         self._next_allowed: dict[str, float] = {}
+        self._last_started: dict[str, float] = {}
         # Above dict is host -> earliest time of next request
 
     def delay_for(self, crawl_delay: float | None) -> float:
@@ -42,10 +43,23 @@ class PoliteRequester:
         return self.polite_configuration.delay_seconds
 
     def _wait_turn(self, host: str, delay: float) -> None:
-        wait = self._next_allowed.get(host, 0.0) - self._clock()
+        now = self._clock()
+        last_started = self._last_started.get(host)
+
+        deadline = self._next_allowed.get(host, 0.0)
+        if last_started is not None:
+            deadline = max(deadline, last_started + delay)
+
+        wait = deadline - now
         if wait > 0:
             self._sleep(wait)
-        self._next_allowed[host] = self._clock() + delay
+
+        started = self._clock()
+        self._last_started[host] = started
+        self._next_allowed[host] = max(
+            self._next_allowed.get(host, 0.0),
+            started + delay,
+        )
 
     def send(
             self,
@@ -57,18 +71,17 @@ class PoliteRequester:
         attempt = 0
 
         while True:
+            # If _wait_turn is ever moved further from client.get,
+            # then move the last_started logic closer to client.get
             self._wait_turn(url.host, delay)
 
             try:
                 response = client.get(url.raw)
             except httpx.TransportError:
                 if attempt >= self.polite_configuration.max_retries:
-                    print(f"No OK after \
+                    raise httpx.TransportError(f"No OK after \
                           {self.polite_configuration.max_retries} \
-                          tries"
-                          )
-
-                    return None
+                          tries")
 
                 attempt += 1
                 self._sleep(min(2**attempt, 30))
@@ -91,8 +104,10 @@ def _retry_after(response: httpx.Response) -> float | None:
     if not value:
         return None
 
-    try:
-        return min(float(value), max_retry_delay)  # try seconds
+    try:  # try seconds
+        return (min(float(value), max_retry_delay) if value > 0.0
+                else max_retry_delay)
+
     except ValueError:
         try:  # try datetime
             return max(
