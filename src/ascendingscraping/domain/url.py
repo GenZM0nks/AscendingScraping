@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from urllib.parse import urlencode, urlsplit, urlunsplit
 
+from url_normalize import url_normalize
+
 
 @dataclass(frozen=True)
 class URL:
@@ -14,6 +16,11 @@ class URL:
         parts = urlsplit(self.raw)
         if parts.scheme not in ("http", "https") or not parts.hostname:
             raise ValueError(f"not an absolute http(s) URL: {self.raw!r}")
+
+        # Normalize once (RFC 3986), so allowlist, robots and transmission
+        # all see the same URL: "%2e" -> ".", "." / ".." segments resolved,
+        # host lowercased, default port dropped.
+        object.__setattr__(self, "raw", url_normalize(self.raw))
 
     @property
     def scheme(self) -> str:
