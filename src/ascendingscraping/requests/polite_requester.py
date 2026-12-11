@@ -17,6 +17,10 @@ from ascendingscraping.domain.url import URL
 RETRY_STATUSES = {429, 500, 502, 503, 504}
 
 
+class RetryAfterParseFailed(Exception):
+    """Couldn't parse Retry-After value as secons or datetime"""
+
+
 class PoliteRequester:
     REDIRECT_STATUSES = {301, 302, 303, 307, 308}
 
@@ -111,7 +115,7 @@ class PoliteRequester:
             max_redirects = self.polite_configuration.max_redirects
             if redirects_followed >= max_redirects:
                 raise httpx.TooManyRedirects(
-                    f"Exceeded {max_redirects} redirects"
+                    f"{url}: Exceeded {max_redirects} redirects"
                 )
 
             # NOT LIKE str.join()!
@@ -142,6 +146,7 @@ def _retry_after(response: httpx.Response) -> float | None:
                     max_retry_delay
                 )
             )
+
         except (TypeError, ValueError):  # neither parsed
-            print("Didn't receive a delay in seconds or as a datetime")
+            print("Failed to parse Retry-After as seconds or datetime")
             return None
