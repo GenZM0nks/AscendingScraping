@@ -18,6 +18,8 @@ RETRY_STATUSES = {429, 500, 502, 503, 504}
 
 
 class PoliteRequester:
+    REDIRECT_STATUSES = {301, 302, 303, 307, 308}
+
     def __init__(self,
                  polite_configuration: PolitenessConfiguration,
                  *,
@@ -69,31 +71,54 @@ class PoliteRequester:
     ) -> httpx.Response:
         delay = self.delay_for(crawl_delay)
         attempt = 0
+        redirects_followed = 0
 
         while True:
-            # If _wait_turn is ever moved further from client.get,
-            # then move the last_started logic closer to client.get
-            self._wait_turn(url.host, delay)
+            while True:
+                # If _wait_turn is ever moved further from client.get,
+                # then move the last_started logic closer to client.get
+                self._wait_turn(url.host, delay)
 
-            try:
-                response = client.get(url.raw)
-            except httpx.TransportError:
-                if attempt >= self.polite_configuration.max_retries:
-                    raise httpx.TransportError(f"No OK after \
-                          {self.polite_configuration.max_retries} \
-                          tries")
+                try:
+                    response = client.get(url.raw)
+                except httpx.TransportError:
+                    if attempt >= self.polite_configuration.max_retries:
+                        raise httpx.TransportError(
+                            f"{url}: No OK after "
+                            f"{self.polite_configuration.max_retries} "
+                            "tries"
+                        )
 
-                attempt += 1
-                self._sleep(min(2**attempt, 30))
-                continue
+                    attempt += 1
+                    self._sleep(min(2**attempt, 30))
+                    continue
 
-            if (response.status_code in RETRY_STATUSES
-                    and attempt < self.polite_configuration.max_retries):
-                attempt += 1
-                self._sleep(_retry_after(response) or min(2**attempt, 30))
-                continue
+                if (response.status_code in RETRY_STATUSES
+                        and attempt < self.polite_configuration.max_retries):
+                    attempt += 1
+                    self._sleep(_retry_after(response) or min(2**attempt, 30))
+                    continue
 
-            return response
+                break
+
+            location = response.headers.get("Location")
+            if (
+                response.status_code not in self.REDIRECT_STATUSES or
+                not location
+            ):
+                return response
+
+            max_redirects = self.polite_configuration.max_redirects
+            if redirects_followed >= max_redirects:
+                raise httpx.TooManyRedirects(
+                    f"Exceeded {max_redirects} redirects"
+                )
+
+            # NOT LIKE str.join()!
+            # If relative, add to the existing URL.
+            # If not, use the new absolute URL from location.
+            url = response.url.join(location)
+            redirects_followed += 1
 
 
 def _retry_after(response: httpx.Response) -> float | None:

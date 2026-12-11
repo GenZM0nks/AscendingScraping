@@ -20,6 +20,7 @@ class PolitenessConfiguration:
     max_crawl_delay_seconds: float = 30.0
     timeout_seconds: float = 20.0
     max_retries: int = 3
+    max_redirects: int = 3
 
 
 @dataclass(frozen=True)
@@ -70,13 +71,16 @@ def _enforce_minimum_politeness_config(
         configuration_yaml_raw, "timeout_seconds", defaults.timeout_seconds)
     retries = _positive_number(
         configuration_yaml_raw, "max_retries", defaults.max_retries)
+    redirects = _positive_number(
+        configuration_yaml_raw, "max_redirects", defaults.max_redirects)
 
     # I know the max_retries line is borderline criminal, but saves duplication
     return PolitenessConfiguration(
         delay_seconds,
         crawl_delay,
         timeout,
-        math.ceil(retries)
+        math.ceil(retries),
+        math.ceil(redirects),
     )
 
 

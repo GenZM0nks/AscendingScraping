@@ -84,7 +84,7 @@ def test_send_retries_transport_error(config, fake_time):
     assert state["slept"] == [2]
 
 
-def test_send_returns_none_after_transport_errors_exhaust_retries(
+def test_send_returns_transport_error_after_exhausting_retries(
     config, fake_time
 ):
     _, clock, sleep = fake_time
@@ -92,9 +92,9 @@ def test_send_returns_none_after_transport_errors_exhaust_retries(
     client = Mock()
     client.get.side_effect = httpx.ConnectError("connection failed")
 
-    result = requester.send(client, URL("https://example.com/path"))
+    with pytest.raises(httpx.TransportError, match="No OK after"):
+        requester.send(client, URL("https://example.com/path"))
 
-    assert result is None
     assert client.get.call_count == config.max_retries + 1
 
 

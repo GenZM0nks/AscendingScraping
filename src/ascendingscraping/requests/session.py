@@ -37,13 +37,12 @@ class Session:
         self.client = httpx.Client(
             headers={"User-Agent": config.user_agent},
             timeout=self.configuration.politeness.timeout_seconds,
-            follow_redirects=True,
             transport=transport,
         )
 
-        self.PoliteRequester = PoliteRequester(self.configuration.politeness)
+        self.politeRequester = PoliteRequester(self.configuration.politeness)
         self.robots = RobotsFetcher(
-            self.client, self.PoliteRequester, config.user_agent
+            self.client, self.politeRequester, config.user_agent
         )
 
         self.domains = {
@@ -51,7 +50,7 @@ class Session:
                 e,
                 allowlist=config.allowlist,
                 robots=self.robots,
-                PoliteRequester=self.PoliteRequester,
+                polite_requester=self.politeRequester,
                 client=self.client,
                 max_pages=config.max_pages,
             )
