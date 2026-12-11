@@ -40,7 +40,7 @@ class MediaWikiAgent(ApiAgent):
                     h["title"].replace(" ", "_"),
                     safe="/:()_,'"
                 ),
-                updated=h.get("timestamp"),
+                updated_datetime=h.get("timestamp"),
             )
             for h in data.get("query", {}).get("search", [])
         ]

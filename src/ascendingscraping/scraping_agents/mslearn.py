@@ -38,7 +38,7 @@ class MsLearnAgent(ApiAgent):
             SearchResult(
                 title=r.get("title") or r.get("url"),
                 url=r.get("url"),
-                updated=r.get("lastUpdatedDate")
+                updated_datetime=r.get("lastUpdatedDate")
             )
             for r in data.get("results", [])
             if r.get("url")
