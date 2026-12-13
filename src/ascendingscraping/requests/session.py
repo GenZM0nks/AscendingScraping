@@ -53,6 +53,7 @@ class Session:
                 polite_requester=self.politeRequester,
                 client=self.client,
                 max_pages=config.max_pages,
+                max_failed_pages=config.max_failed_pages,
             )
             for e in config.allowlist
         }

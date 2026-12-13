@@ -53,6 +53,7 @@ def test_load_config_reads_yaml_and_applies_defaults(tmp_path):
 
     assert config.user_agent == "TestBot/1.0"
     assert config.max_pages == 50
+    assert config.max_failed_pages == 10
     assert config.politeness == PolitenessConfiguration()
     assert list(config.allowlist) == []
 
