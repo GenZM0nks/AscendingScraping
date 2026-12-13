@@ -6,7 +6,10 @@ from __future__ import annotations
 
 import httpx
 
-from ascendingscraping.requests.polite_requester import PoliteRequester
+from ascendingscraping.requests.polite_requester import (
+    Disallowed,
+    PoliteRequester,
+)
 from ascendingscraping.domain.url import URL
 from urllib.robotparser import RobotFileParser
 
@@ -40,13 +43,18 @@ class RobotsFetcher:
         return self._cache[origin]
 
     def _fetch(self, origin: str) -> RobotFileParser:
+        robots_url = URL(origin + "/robots.txt")
+
+        def same_host_only(target: URL) -> None:
+            if target.host != robots_url.host:
+                raise Disallowed(f"{robots_url} redirects off-host: {target}")
+
         try:
-            response = self.politeness.send(
-                self.client,
-                URL(origin + "/robots.txt")
+            response = self.politeness.send_following_redirects(
+                self.client, robots_url, admit_redirect=same_host_only
             )
 
-        except httpx.HTTPError as e:
+        except (httpx.HTTPError, Disallowed) as e:
             print(
                 "robots.txt unreachable for %s (%s): disallowing all",
                 origin,
