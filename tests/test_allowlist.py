@@ -7,13 +7,13 @@ from ascendingscraping.domain.allowlist import Allowlist, AllowlistEntry
 
 
 def test_permits_url_on_same_host_when_patterns_are_empty():
-    entry = AllowlistEntry(name="service", base_url="https://example.com")
+    entry = AllowlistEntry(name="service", base_url=URL("https://example.com"))
 
     assert entry.permits(URL("https://example.com/anything"))
 
 
 def test_rejects_url_on_different_host():
-    entry = AllowlistEntry(name="service", base_url="https://example.com")
+    entry = AllowlistEntry(name="service", base_url=URL("https://example.com"))
 
     assert not entry.permits(URL("https://other.example/path"))
 
@@ -21,7 +21,7 @@ def test_rejects_url_on_different_host():
 def test_url_allow_pattern_must_match():
     entry = AllowlistEntry(
         name="service",
-        base_url="https://example.com",
+        base_url=URL("https://example.com"),
         url_allow=(r"^https://example.com/public/",),
     )
 
@@ -32,7 +32,7 @@ def test_url_allow_pattern_must_match():
 def test_any_matching_pattern_permits_url():
     entry = AllowlistEntry(
         name="service",
-        base_url="https://example.com",
+        base_url=URL("https://example.com"),
         url_allow=(
             r"^https://example.com/v1/",
             r"^https://example.com/health$"
@@ -47,7 +47,7 @@ def test_any_matching_pattern_permits_url():
 def test_url_allow_pattern_is_applied_to_decoded_url():
     entry = AllowlistEntry(
         name="service",
-        base_url="https://example.com",
+        base_url=URL("https://example.com"),
         url_allow=(r"^https://example.com/public files/",),
     )
 
@@ -57,8 +57,8 @@ def test_url_allow_pattern_is_applied_to_decoded_url():
 def test_api_endpoint_is_permitted_without_matching_url_allow():
     entry = AllowlistEntry(
         name="service",
-        base_url="https://example.com",
-        api={"url": "https://example.com/api"},
+        base_url=URL("https://example.com"),
+        api={"url": URL("https://example.com/api")},
         url_allow=(r"^https://example.com/public/",),
     )
 
@@ -69,8 +69,8 @@ def test_api_endpoint_is_permitted_without_matching_url_allow():
 def test_api_endpoint_match_ignores_query_string():
     entry = AllowlistEntry(
         name="service",
-        base_url="https://example.com",
-        api={"url": "https://example.com/api"},
+        base_url=URL("https://example.com"),
+        api={"url": URL("https://example.com/api")},
         url_allow=(r"^https://example.com/public/",),
     )
 
@@ -80,8 +80,8 @@ def test_api_endpoint_match_ignores_query_string():
 def test_api_endpoint_match_does_not_match_a_different_path():
     entry = AllowlistEntry(
         name="service",
-        base_url="https://example.com",
-        api={"url": "/api"},
+        base_url=URL("https://example.com"),
+        api={"url": URL("https://example.com/api")},
         url_allow=(r"^https://example.com/public/",),
     )
 
@@ -90,8 +90,8 @@ def test_api_endpoint_match_does_not_match_a_different_path():
 
 def test_allowlist_rejects_duplicate_names():
     entries = [
-        AllowlistEntry(name="service", base_url="https://one.example"),
-        AllowlistEntry(name="service", base_url="https://two.example"),
+        AllowlistEntry(name="service", base_url=URL("https://one.example")),
+        AllowlistEntry(name="service", base_url=URL("https://two.example")),
     ]
 
     with pytest.raises(ValueError, match="names must be unique"):
@@ -99,7 +99,7 @@ def test_allowlist_rejects_duplicate_names():
 
 
 def test_get_returns_entry_with_matching_name():
-    entry = AllowlistEntry(name="service", base_url="https://example.com")
+    entry = AllowlistEntry(name="service", base_url=URL("https://example.com"))
     allowlist = Allowlist([entry])
 
     assert allowlist.get("service") is entry
@@ -110,3 +110,15 @@ def test_get_raises_for_unknown_name():
 
     with pytest.raises(KeyError, match="not on the allowlist"):
         allowlist.get("missing")
+
+
+def test_api_endpoint_match_compares_normalized_urls():
+    entry = AllowlistEntry(
+        name="service",
+        base_url=URL("https://example.com"),
+        api={"url": URL("https://EXAMPLE.com:443/w/./api.php")},
+        url_allow=(r"^https://example.com/public/",),
+    )
+
+    assert entry.permits(URL("https://example.com/w/x/../api.php?a=1"))
+    assert not entry.permits(URL("http://example.com/w/api.php"))

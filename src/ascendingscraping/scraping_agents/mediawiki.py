@@ -48,7 +48,7 @@ class MediaWikiAgent(ApiAgent):
             "maxlag": 5,
         })
 
-        article_path = self.domain.entry.base_url.rstrip("/") + "/wiki/"
+        article_path = str(self.domain.entry.base_url).rstrip("/") + "/wiki/"
 
         return [
             SearchResult(

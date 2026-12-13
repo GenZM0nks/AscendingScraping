@@ -37,6 +37,10 @@ class URL:
         return f"{p.scheme}://{p.netloc}"
 
     @property
+    def path(self) -> str:
+        return urlsplit(self.raw).path or "/"
+
+    @property
     def path_and_query(self) -> str:
         """What robots.txt rules are matched against."""
         p = urlsplit(self.raw)
