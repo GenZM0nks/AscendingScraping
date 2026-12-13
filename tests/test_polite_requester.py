@@ -17,6 +17,7 @@ def config():
         max_crawl_delay_seconds=10.0,
         max_retries=2,
         max_redirects=2,
+        max_retry_delay_seconds=120.0,
     )
 
 
@@ -59,7 +60,7 @@ def test_send_retries_retryable_status_then_returns_success(
     client = Mock()
     client.get.side_effect = [retry_response, success_response]
 
-    monkeypatch.setattr(requester_module, "_retry_after", lambda _: 3.0)
+    monkeypatch.setattr(requester_module, "_retry_after", lambda *_: 3.0)
 
     result = requester.send(client, URL("https://example.com/path"))
 

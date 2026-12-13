@@ -74,7 +74,7 @@ def test_crawl_delay_returns_none_when_unspecified(fetcher):
 def _fetcher_with(responses):
     config = SimpleNamespace(
         delay_seconds=1.0, max_crawl_delay_seconds=10.0,
-        max_retries=1, max_redirects=2,
+        max_retries=1, max_redirects=2, max_retry_delay_seconds=120.0,
     )
     requester = PoliteRequester(config, sleep=lambda _: None)
     client = Mock()

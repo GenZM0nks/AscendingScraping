@@ -141,7 +141,12 @@ class PoliteRequester:
                 self._sleep(_backoff(attempt + 1))
                 continue
 
-            wait = _retry_wait(response, attempt + 1)
+            wait = _retry_wait(
+                response,
+                attempt + 1,
+                self.polite_configuration.max_retry_delay_seconds
+            )
+
             if wait is None or attempt >= max_retries:
                 return response
 
@@ -169,13 +174,20 @@ def _backoff(retry: int) -> float:
     return min(2**retry, 30)
 
 
-def _retry_wait(response: httpx.Response, retry: int) -> float | None:
+def _retry_wait(
+        response: httpx.Response,
+        retry: int,
+        max_retry_delay: float
+) -> float | None:
     """Seconds to wait before retrying `response`, or None to keep it."""
     if response.status_code in RETRY_STATUSES:
-        return _retry_after(response) or _backoff(retry)
+        return _retry_after(response, max_retry_delay) or _backoff(retry)
 
     if _is_maxlag(response):
-        return max(_retry_after(response) or 0.0, MIN_MAXLAG_WAIT_SECONDS)
+        return max(
+            _retry_after(response, max_retry_delay) or 0.0,
+            MIN_MAXLAG_WAIT_SECONDS
+        )
 
     return None
 
@@ -202,10 +214,12 @@ def _is_maxlag(response: httpx.Response) -> bool:
     return isinstance(error, dict) and error.get("code") == "maxlag"
 
 
-def _retry_after(response: httpx.Response) -> float | None:
+def _retry_after(
+        response: httpx.Response,
+        max_retry_delay: float
+) -> float | None:
     # value is either a delay in seconds or a timestamp
     value = response.headers.get("Retry-After")
-    max_retry_delay = 120.0
     delay = 0.0
 
     if not value:
