@@ -75,14 +75,21 @@ class Domain:
 
         crawl_delay = self._check_robots(_url) if check_robots else None
 
-        self.pages_fetched += 1
-
-        return self.polite_requester.send_following_redirects(
+        response = self.polite_requester.send_following_redirects(
             self.client,
             _url,
             crawl_delay=crawl_delay,
             admit_redirect=self._admit_redirect,
         )
+
+        if response.status_code != 200:
+            raise httpx.RequestError(
+                f"{url}: couldn't GET page."
+                "Got status {response.status_code}"
+            )
+
+        self.pages_fetched += 1
+        return response
 
     def _admit_redirect(self, url: URL) -> float | None:
         self._check_allowlist(url)
