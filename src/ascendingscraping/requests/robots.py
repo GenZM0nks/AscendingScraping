@@ -9,6 +9,7 @@ import httpx
 from ascendingscraping.requests.polite_requester import (
     Disallowed,
     PoliteRequester,
+    DelayTooLarge
 )
 from ascendingscraping.domain.url import URL
 from urllib.robotparser import RobotFileParser
@@ -57,6 +58,18 @@ class RobotsFetcher:
         except (httpx.HTTPError, Disallowed) as e:
             print(
                 "robots.txt unreachable for %s (%s): disallowing all",
+                origin,
+                e
+            )
+
+            return _parser(disallow_all=True)
+
+        except (DelayTooLarge) as e:
+            if response.status_code == 429:
+                return _parser(allow_all=True)
+
+            print(
+                "robots.txt crawl-delay too large. Disallowing",
                 origin,
                 e
             )
