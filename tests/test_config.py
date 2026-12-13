@@ -75,3 +75,21 @@ def test_load_config_rejects_max_pages_below_one(tmp_path, max_pages):
 
     with pytest.raises(ValueError, match="max_pages must be >= 1"):
         load_config(path)
+
+
+def test_load_config_rejects_scalar_url_allow(tmp_path):
+    path = tmp_path / "config.yaml"
+    path.write_text(
+        yaml.safe_dump({
+            "user_agent": "TestBot/1.0",
+            "allowlist": [{
+                "name": "example",
+                "base_url": "https://example.com/",
+                "url_allow": r"^https://example\.com/public/",
+            }],
+        }),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match=r"url_allow must be a non-empty list"):
+        load_config(path)

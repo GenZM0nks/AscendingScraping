@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import math
+import re
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -102,6 +103,26 @@ def _config_url(value: Any, where: str) -> URL:
         raise ValueError(f"{where}: {e}") from None
 
 
+def _config_url_allow(value: Any, where: str) -> tuple[str, ...]:
+    """Validate url_allow as a list of regex strings, naming where on error."""
+    if not isinstance(value, list) or not value:
+        raise ValueError(
+            f"{where} must be a non-empty list of regex strings, got {value!r}"
+        )
+    for i, pattern in enumerate(value):
+        if not isinstance(pattern, str):
+            raise ValueError(
+                f"{where}[{i}] must be a regex string, got {pattern!r}"
+            )
+        try:
+            re.compile(pattern)
+        except re.error as e:
+            raise ValueError(
+                f"{where}[{i}] is not a valid regex {pattern!r}: {e}"
+            ) from None
+    return tuple(value)
+
+
 def _allowlist_entry(raw: Mapping[str, Any]) -> AllowlistEntry:
     name = raw["name"]
 
@@ -115,7 +136,9 @@ def _allowlist_entry(raw: Mapping[str, Any]) -> AllowlistEntry:
             raw.get("base_url"), f"allowlist[{name}].base_url"
         ),
         api=api,
-        url_allow=tuple(raw.get("url_allow") or ()),
+        url_allow=_config_url_allow(
+            raw.get("url_allow"), f"allowlist[{name}].url_allow"
+        ),
     )
 
 
