@@ -5,6 +5,8 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
+from urllib.parse import urljoin
 
 # Very odd import, I know, but more helpful than manually writing it
 from email.utils import parsedate_to_datetime
@@ -15,10 +17,16 @@ from ascendingscraping.config.config import PolitenessConfiguration
 from ascendingscraping.domain.url import URL
 
 RETRY_STATUSES = {429, 500, 502, 503, 504}
+REDIRECT_STATUSES = {301, 302, 303, 307, 308}
 
 # mediawiki.org/wiki/Manual:Maxlag_parameter asks for at least 5 s between
 # retries, even if Retry-After says less.
 MIN_MAXLAG_WAIT_SECONDS = 5.0
+
+
+class Disallowed(Exception):
+    """The request was refused before sending (allowlist, robots.txt or an
+    unacceptable redirect target)."""
 
 
 class RetryAfterParseFailed(Exception):
@@ -69,18 +77,42 @@ class PoliteRequester:
             started + delay,
         )
 
+    def send_following_redirects(
+            self,
+            client: httpx.Client,
+            url: URL,
+            admit_redirect: Callable[[URL], "float | None"],
+            crawl_delay: float | None = None
+    ) -> httpx.Response:
+        max_redirects = self.polite_configuration.max_redirects
+        redirects = 0
+
+        while True:
+            response = self.send(client, url, crawl_delay=crawl_delay)
+            target = _get_redirect_target(url, response)
+
+            if target is None:
+                return response
+
+            if redirects >= max_redirects:
+                raise httpx.TooManyRedirects(
+                    f"{url}: Exceeded {max_redirects} redirects"
+                )
+
+            redirects += 1
+            crawl_delay = admit_redirect(target)
+            url = target
+
     def send(
             self,
             client: httpx.Client,
-            url: URL, *,
+            url: URL,
             crawl_delay: float | None = None
     ) -> httpx.Response:
-        """GET one URL with spacing and retries. Redirects are returned
-        as-is: see requests/redirects.py and Domain.get."""
         delay = self.delay_for(crawl_delay)
         max_retries = self.polite_configuration.max_retries
 
-        for retry in range(1, max_retries + 2):
+        for attempt in range(max_retries + 1):
             # If _wait_turn is ever moved further from client.get,
             # then move the last_started logic closer to client.get
             self._wait_turn(url.host, delay)
@@ -88,21 +120,36 @@ class PoliteRequester:
             try:
                 response = client.get(url.raw)
             except httpx.TransportError as error:
-                if retry > max_retries:
+                if attempt == max_retries:
                     raise httpx.TransportError(
                         f"{url}: No OK after {max_retries} tries"
                     ) from error
 
-                self._sleep(_backoff(retry))
+                self._sleep(_backoff(attempt + 1))
                 continue
 
-            wait = _retry_wait(response, retry)
-            if wait is None or retry > max_retries:
+            wait = _retry_wait(response, attempt + 1)
+            if wait is None or attempt >= max_retries:
                 return response
 
             self._sleep(wait)
 
-        raise AssertionError("unreachable: last attempt returns or raises")
+        raise httpx.ConnectError(
+            f"{url} unreachable: exhausted {max_retries} retries"
+        )
+
+
+def _get_redirect_target(url: URL, response: httpx.Response) -> URL | None:
+    location = response.headers.get("Location")
+    if response.status_code not in REDIRECT_STATUSES or not location:
+        return None
+
+    try:  # relative Locations are resolved against the requested URL
+        return URL(urljoin(url.raw, location))
+    except ValueError as error:
+        raise Disallowed(
+            f"{url} redirects to an invalid URL: {location!r}"
+        ) from error
 
 
 def _backoff(retry: int) -> float:
