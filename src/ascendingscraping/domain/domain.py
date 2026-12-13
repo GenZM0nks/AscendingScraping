@@ -85,7 +85,7 @@ class Domain:
         if response.status_code != 200:
             raise httpx.RequestError(
                 f"{url}: couldn't GET page."
-                "Got status {response.status_code}"
+                f"Got status {response.status_code}"
             )
 
         self.pages_fetched += 1
