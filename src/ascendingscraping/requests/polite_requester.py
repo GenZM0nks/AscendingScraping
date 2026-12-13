@@ -26,8 +26,6 @@ class RetryAfterParseFailed(Exception):
 
 
 class PoliteRequester:
-    REDIRECT_STATUSES = {301, 302, 303, 307, 308}
-
     def __init__(self,
                  polite_configuration: PolitenessConfiguration,
                  *,
@@ -77,65 +75,49 @@ class PoliteRequester:
             url: URL, *,
             crawl_delay: float | None = None
     ) -> httpx.Response:
+        """GET one URL with spacing and retries. Redirects are returned
+        as-is: see requests/redirects.py and Domain.get."""
         delay = self.delay_for(crawl_delay)
-        attempt = 0
-        redirects_followed = 0
+        max_retries = self.polite_configuration.max_retries
 
-        while True:
-            while True:
-                # If _wait_turn is ever moved further from client.get,
-                # then move the last_started logic closer to client.get
-                self._wait_turn(url.host, delay)
+        for retry in range(1, max_retries + 2):
+            # If _wait_turn is ever moved further from client.get,
+            # then move the last_started logic closer to client.get
+            self._wait_turn(url.host, delay)
 
-                try:
-                    response = client.get(url.raw)
-                except httpx.TransportError:
-                    if attempt >= self.polite_configuration.max_retries:
-                        raise httpx.TransportError(
-                            f"{url}: No OK after "
-                            f"{self.polite_configuration.max_retries} "
-                            "tries"
-                        )
+            try:
+                response = client.get(url.raw)
+            except httpx.TransportError as error:
+                if retry > max_retries:
+                    raise httpx.TransportError(
+                        f"{url}: No OK after {max_retries} tries"
+                    ) from error
 
-                    attempt += 1
-                    self._sleep(min(2**attempt, 30))
-                    continue
+                self._sleep(_backoff(retry))
+                continue
 
-                if (response.status_code in RETRY_STATUSES
-                        and attempt < self.polite_configuration.max_retries):
-                    attempt += 1
-                    self._sleep(_retry_after(response) or min(2**attempt, 30))
-                    continue
-
-                if (_is_maxlag(response)
-                        and attempt < self.polite_configuration.max_retries):
-                    attempt += 1
-                    self._sleep(max(
-                        _retry_after(response) or 0.0,
-                        MIN_MAXLAG_WAIT_SECONDS
-                    ))
-                    continue
-
-                break
-
-            location = response.headers.get("Location")
-            if (
-                response.status_code not in self.REDIRECT_STATUSES or
-                not location
-            ):
+            wait = _retry_wait(response, retry)
+            if wait is None or retry > max_retries:
                 return response
 
-            max_redirects = self.polite_configuration.max_redirects
-            if redirects_followed >= max_redirects:
-                raise httpx.TooManyRedirects(
-                    f"{url}: Exceeded {max_redirects} redirects"
-                )
+            self._sleep(wait)
 
-            # NOT LIKE str.join()!
-            # If relative, add to the existing URL.
-            # If not, use the new absolute URL from location.
-            url = URL(response.url.join(location))
-            redirects_followed += 1
+        raise AssertionError("unreachable: last attempt returns or raises")
+
+
+def _backoff(retry: int) -> float:
+    return min(2**retry, 30)
+
+
+def _retry_wait(response: httpx.Response, retry: int) -> float | None:
+    """Seconds to wait before retrying `response`, or None to keep it."""
+    if response.status_code in RETRY_STATUSES:
+        return _retry_after(response) or _backoff(retry)
+
+    if _is_maxlag(response):
+        return max(_retry_after(response) or 0.0, MIN_MAXLAG_WAIT_SECONDS)
+
+    return None
 
 
 def _is_maxlag(response: httpx.Response) -> bool:
