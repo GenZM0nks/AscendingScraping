@@ -29,7 +29,7 @@ def domain():
     response = httpx.Response(200)
 
     polite_requester = Mock()
-    polite_requester.send.return_value = response
+    polite_requester.send_following_redirects.return_value = response
 
     instance = Domain(
         entry=entry,
@@ -55,8 +55,9 @@ def test_get_accepts_string_url_and_sends_request(domain):
     assert instance.pages_fetched == 1
     robots.allowed.assert_called_once_with(url)
     robots.crawl_delay.assert_called_once_with(url)
-    requester.send.assert_called_once_with(
-        client, url, crawl_delay=2.5
+    requester.send_following_redirects.assert_called_once_with(
+        client, url, crawl_delay=2.5,
+        admit_redirect=instance._admit_redirect,
     )
 
 
@@ -68,8 +69,9 @@ def test_get_accepts_url_and_adds_params(domain):
     result = instance.get(url, params={"q": "test"})
 
     assert result is response
-    requester.send.assert_called_once_with(
-        client, expected_url, crawl_delay=2.5
+    requester.send_following_redirects.assert_called_once_with(
+        client, expected_url, crawl_delay=2.5,
+        admit_redirect=instance._admit_redirect,
     )
 
 
@@ -83,7 +85,7 @@ def test_get_rejects_url_not_on_allowlist(domain):
 
     assert instance.pages_fetched == 0
     robots.allowed.assert_not_called()
-    requester.send.assert_not_called()
+    requester.send_following_redirects.assert_not_called()
 
 
 def test_get_rejects_url_disallowed_by_robots(domain):
@@ -96,7 +98,7 @@ def test_get_rejects_url_disallowed_by_robots(domain):
 
     assert instance.pages_fetched == 0
     robots.crawl_delay.assert_not_called()
-    requester.send.assert_not_called()
+    requester.send_following_redirects.assert_not_called()
 
 
 def test_get_skips_robots_checks_when_disabled(domain):
@@ -109,8 +111,9 @@ def test_get_skips_robots_checks_when_disabled(domain):
     assert instance.pages_fetched == 1
     robots.allowed.assert_not_called()
     robots.crawl_delay.assert_not_called()
-    requester.send.assert_called_once_with(
-        client, url, crawl_delay=None
+    requester.send_following_redirects.assert_called_once_with(
+        client, url, crawl_delay=None,
+        admit_redirect=instance._admit_redirect,
     )
 
 
@@ -124,4 +127,33 @@ def test_get_raises_when_page_budget_is_exhausted(domain):
 
     assert instance.pages_fetched == instance.max_pages
     robots.allowed.assert_not_called()
-    requester.send.assert_not_called()
+    requester.send_following_redirects.assert_not_called()
+
+
+def test_admit_redirect_checks_allowlist_and_robots(domain):
+    instance, _, allowlist, robots, *_ = domain
+    target = URL("https://example.com/moved")
+
+    assert instance._admit_redirect(target) == 2.5
+    allowlist.entry_for.assert_called_once_with(target)
+    robots.allowed.assert_called_once_with(target)
+    assert instance.pages_fetched == 0  # the chain counts as one page
+
+
+def test_admit_redirect_rejects_target_off_the_allowlist(domain):
+    instance, _, allowlist, robots, *_ = domain
+    allowlist.entry_for.return_value = None
+
+    with pytest.raises(Disallowed, match="not on the allowlist"):
+        instance._admit_redirect(URL("https://evil.example/"))
+
+    robots.allowed.assert_not_called()
+
+
+def test_admit_redirect_checks_robots_even_when_get_skips_them(domain):
+    instance, _, _, robots, *_ = domain
+    instance.get(URL("https://example.com/api"), check_robots=False)
+    robots.allowed.return_value = False
+
+    with pytest.raises(Disallowed, match="disallowed by robots.txt"):
+        instance._admit_redirect(URL("https://example.com/private"))

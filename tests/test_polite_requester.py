@@ -16,6 +16,7 @@ def config():
         delay_seconds=0.5,
         max_crawl_delay_seconds=10.0,
         max_retries=2,
+        max_redirects=2,
     )
 
 
@@ -92,7 +93,10 @@ def test_send_returns_transport_error_after_exhausting_retries(
     client = Mock()
     client.get.side_effect = httpx.ConnectError("connection failed")
 
-    with pytest.raises(httpx.TransportError, match="No OK after"):
+    with pytest.raises(
+        httpx.TransportError,
+        match="No OK after"
+    ):
         requester.send(client, URL("https://example.com/path"))
 
     assert client.get.call_count == config.max_retries + 1
@@ -175,3 +179,68 @@ def test_send_does_not_retry_other_api_errors(config, fake_time):
     ) is response
     assert client.get.call_count == 1
     assert state["slept"] == []
+
+
+def _redirect(location: str) -> httpx.Response:
+    return httpx.Response(301, headers={"Location": location})
+
+
+def test_send_following_redirects_follows_with_delay(config, fake_time):
+    state, clock, sleep = fake_time
+    requester = PoliteRequester(config, clock=clock, sleep=sleep)
+    final = httpx.Response(200)
+    client = Mock()
+    client.get.side_effect = [_redirect("/moved"), final]
+    admit = Mock(return_value=4.0)
+
+    result = requester.send_following_redirects(
+        client, URL("https://example.com/page"), admit_redirect=admit
+    )
+
+    assert result is final
+    admit.assert_called_once_with(URL("https://example.com/moved"))
+    client.get.assert_called_with("https://example.com/moved")
+    assert state["slept"] == [4.0]  # the target's crawl delay was used
+
+
+def test_send_following_redirects_refuses(config, fake_time):
+    _, clock, sleep = fake_time
+    requester = PoliteRequester(config, clock=clock, sleep=sleep)
+    client = Mock()
+    client.get.return_value = _redirect("https://evil.example/")
+    admit = Mock(side_effect=requester_module.Disallowed("nope"))
+
+    with pytest.raises(requester_module.Disallowed):
+        requester.send_following_redirects(
+            client, URL("https://example.com/page"), admit_redirect=admit
+        )
+
+    assert client.get.call_count == 1
+
+
+def test_send_following_does_not_follow_non_http(config, fake_time):
+    _, clock, sleep = fake_time
+    requester = PoliteRequester(config, clock=clock, sleep=sleep)
+    client = Mock()
+    client.get.return_value = _redirect("ftp://example.com/file")
+
+    with pytest.raises(requester_module.Disallowed, match="invalid URL"):
+        requester.send_following_redirects(
+            client, URL("https://example.com/page"), admit_redirect=Mock()
+        )
+
+
+def test_send_following_redirects_max_redirects(config, fake_time):
+    _, clock, sleep = fake_time
+    requester = PoliteRequester(config, clock=clock, sleep=sleep)
+    client = Mock()
+    client.get.return_value = _redirect("/loop")
+    admit = Mock(return_value=None)
+
+    with pytest.raises(httpx.TooManyRedirects, match="Exceeded 2 redirects"):
+        requester.send_following_redirects(
+            client, URL("https://example.com/page"), admit_redirect=admit
+        )
+
+    assert client.get.call_count == config.max_redirects + 1
+    assert admit.call_count == config.max_redirects
