@@ -6,10 +6,10 @@ from ascendingscraping.domain.url import URL
 from ascendingscraping.domain.allowlist import Allowlist, AllowlistEntry
 
 
-def test_permits_url_on_same_host_when_patterns_are_empty():
+def test_rejects_url_on_same_host_when_patterns_are_empty():
     entry = AllowlistEntry(name="service", base_url=URL("https://example.com"))
 
-    assert entry.permits(URL("https://example.com/anything"))
+    assert not entry.permits(URL("https://example.com/anything"))
 
 
 def test_rejects_url_on_different_host():
