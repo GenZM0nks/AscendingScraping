@@ -13,24 +13,36 @@ from .url import URL
 @dataclass(frozen=True)
 class AllowlistEntry:
     name: str
-    base_url: str
-    api: dict[str, Any] = field(default_factory=dict)  # api in config
+    base_url: URL
+    api: dict[URL, Any] = field(default_factory=dict)
     url_allow: tuple[str, ...] = ()  # regexes from config; empty => anything
 
     @property
     def host(self) -> str:
-        return URL(self.base_url).host
+        return self.base_url.host
+
+    @property
+    def api_url(self) -> URL | None:
+        return self.api.get("url")
 
     def permits(self, url: URL) -> bool:
         if url.host != self.host:
             return False
-        if self.api.get("url") and url.raw.split("?", 1)[0] == self.api["url"]:
+        if self._is_api_endpoint(url):
             return True  # the domain's own API endpoint
         if not self.url_allow:
             return True
 
         decoded = unquote(url.raw)
         return any(re.search(p, decoded) for p in self.url_allow)
+
+    def _is_api_endpoint(self, url: URL) -> bool:
+        api_url = self.api_url
+        return (
+            api_url is not None
+            and url.origin == api_url.origin
+            and url.path == api_url.path
+        )
 
 
 class Allowlist:

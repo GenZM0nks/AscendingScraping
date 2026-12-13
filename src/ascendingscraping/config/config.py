@@ -10,6 +10,7 @@ from typing import Any, Mapping
 import yaml
 
 from ascendingscraping.domain.allowlist import Allowlist, AllowlistEntry
+from ascendingscraping.domain.url import URL
 
 DEFAULT_CONFIG = Path(__file__).resolve().parents[3] / "config.yaml"
 
@@ -84,6 +85,33 @@ def _enforce_minimum_politeness_config(
     )
 
 
+def _config_url(value: Any, where: str) -> URL:
+    """Normalize a URL from the config, naming where it came from on error."""
+    if not isinstance(value, str):
+        raise ValueError(f"{where} must be a URL string, got {value!r}")
+    try:
+        return URL(value)
+    except ValueError as e:
+        raise ValueError(f"{where}: {e}") from None
+
+
+def _allowlist_entry(raw: Mapping[str, Any]) -> AllowlistEntry:
+    name = raw["name"]
+
+    api = dict(raw.get("api") or {})
+    if "url" in api:
+        api["url"] = _config_url(api["url"], f"allowlist[{name}].api.url")
+
+    return AllowlistEntry(
+        name=name,
+        base_url=_config_url(
+            raw.get("base_url"), f"allowlist[{name}].base_url"
+        ),
+        api=api,
+        url_allow=tuple(raw.get("url_allow") or ()),
+    )
+
+
 def load_config(path: str | Path | None = None) -> Configuration:
     with open(path or DEFAULT_CONFIG, encoding="utf-8") as f:
         raw = yaml.safe_load(f) or {}
@@ -96,15 +124,7 @@ def load_config(path: str | Path | None = None) -> Configuration:
     if max_pages < 1:
         raise ValueError("max_pages must be >= 1")
 
-    entries = [
-        AllowlistEntry(
-            name=e["name"],
-            base_url=e["base_url"],
-            api=e.get("api") or {},
-            url_allow=tuple(e.get("url_allow") or ()),
-        )
-        for e in raw.get("allowlist") or []
-    ]
+    entries = [_allowlist_entry(e) for e in raw.get("allowlist") or []]
 
     return Configuration(
         user_agent=user_agent,
