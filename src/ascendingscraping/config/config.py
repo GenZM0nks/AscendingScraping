@@ -30,6 +30,7 @@ class PolitenessConfiguration:
 class Configuration:
     user_agent: str
     max_pages: int
+    max_failed_pages: int
     politeness: PolitenessConfiguration
     allowlist: Allowlist
 
@@ -154,11 +155,16 @@ def load_config(path: str | Path | None = None) -> Configuration:
     if max_pages < 1:
         raise ValueError("max_pages must be >= 1")
 
+    max_failed_pages = int(raw.get("max_failed_pages", 10))
+    if max_failed_pages < 1:
+        raise ValueError("max_failed_pages must be >= 1")
+
     entries = [_allowlist_entry(e) for e in raw.get("allowlist") or []]
 
     return Configuration(
         user_agent=user_agent,
         max_pages=max_pages,
+        max_failed_pages=max_failed_pages,
         politeness=_enforce_minimum_politeness_config(
             raw.get("politeness") or {}),
         allowlist=Allowlist(entries),

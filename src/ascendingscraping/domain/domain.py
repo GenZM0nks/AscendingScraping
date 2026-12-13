@@ -2,10 +2,14 @@
 
 A request to a URL is sent only if
   1. the URL belongs to this domain on the Allowlist,
-  2. the domain's MaxPages budget is not used up,
+  2. the domain's max_pages and max_failed_pages budgets are not used up,
   3. robots.txt allows it (unless the config has check_robots=False),
 It is sent through PoliteRequester (spacing + retries + redirects). Each
 redirect target must pass 1 and 3 again (see _admit_redirect).
+
+max_pages counts pages fetched (status 200). max_failed_pages counts pages
+that were sent but did not end in a 200 (error status, network failure,
+refused redirect, ...), so a crawl full of dead links still stops.
 """
 
 from __future__ import annotations
@@ -20,11 +24,21 @@ from ascendingscraping.requests.polite_requester import (
 from ascendingscraping.requests.robots import RobotsFetcher
 from ascendingscraping.domain.url import URL
 
-__all__ = ["Disallowed", "Domain", "PageBudgetExceeded"]
+__all__ = [
+    "Disallowed", "Domain", "FailedPageBudgetExceeded", "PageBudgetExceeded"
+]
 
 
 class PageBudgetExceeded(Exception):
-    """MaxPages requests have already been sent to this domain."""
+    """max_pages pages have already been fetched from this domain."""
+
+
+class FailedPageBudgetExceeded(PageBudgetExceeded):
+    """max_failed_pages pages have already failed on this domain.
+
+    A subclass of PageBudgetExceeded, so catching that stops a domain
+    whichever budget ran out.
+    """
 
 
 class Domain:
@@ -36,6 +50,7 @@ class Domain:
         polite_requester: PoliteRequester,
         client: httpx.Client,
         max_pages: int,
+        max_failed_pages: int,
     ):
         self.entry = entry
         self.allowlist = allowlist
@@ -43,7 +58,9 @@ class Domain:
         self.polite_requester = polite_requester
         self.client = client
         self.max_pages = max_pages
+        self.max_failed_pages = max_failed_pages
         self.pages_fetched = 0
+        self.pages_failed = 0
 
     @property
     def name(self) -> str:
@@ -68,28 +85,47 @@ class Domain:
 
         self._check_allowlist(_url)
 
+        self._check_budgets()
+
+        crawl_delay = self._check_robots(_url) if check_robots else None
+
+        try:
+            response = self.polite_requester.send_following_redirects(
+                self.client,
+                _url,
+                crawl_delay=crawl_delay,
+                admit_redirect=self._admit_redirect,
+            )
+        except Exception:
+            self.pages_failed += 1
+            raise
+
+        if response.status_code != 200:
+            # HTTPStatusError carries the response, so callers can tell a
+            # 404 from a 429 that outlived every retry via
+            # error.response.status_code, unlike a network failure.
+            self.pages_failed += 1
+            raise httpx.HTTPStatusError(
+                f"{url}: couldn't GET page. "
+                f"Got status {response.status_code}",
+                request=response.request,
+                response=response,
+            )
+
+        self.pages_fetched += 1
+        return response
+
+    def _check_budgets(self) -> None:
         if self.pages_fetched >= self.max_pages:
             raise PageBudgetExceeded(
                 f"{self.name}: max_pages={self.max_pages} reached"
             )
 
-        crawl_delay = self._check_robots(_url) if check_robots else None
-
-        response = self.polite_requester.send_following_redirects(
-            self.client,
-            _url,
-            crawl_delay=crawl_delay,
-            admit_redirect=self._admit_redirect,
-        )
-
-        if response.status_code != 200:
-            raise httpx.RequestError(
-                f"{url}: couldn't GET page."
-                f"Got status {response.status_code}"
+        if self.pages_failed >= self.max_failed_pages:
+            raise FailedPageBudgetExceeded(
+                f"{self.name}: max_failed_pages={self.max_failed_pages} "
+                "reached"
             )
-
-        self.pages_fetched += 1
-        return response
 
     def _admit_redirect(self, url: URL) -> float | None:
         self._check_allowlist(url)
@@ -107,6 +143,8 @@ class Domain:
         return self.robots.crawl_delay(url)
 
     def __repr__(self) -> str:
-        return f"Domain({self.name!r}, \
-        {self.pages_fetched}/{self.max_pages} \
-        pages)"
+        return (
+            f"Domain({self.name!r}, "
+            f"{self.pages_fetched}/{self.max_pages} pages, "
+            f"{self.pages_failed}/{self.max_failed_pages} failed)"
+        )

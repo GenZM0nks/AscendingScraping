@@ -8,6 +8,7 @@ import pytest
 from ascendingscraping.domain.domain import (
     Disallowed,
     Domain,
+    FailedPageBudgetExceeded,
     PageBudgetExceeded,
     URL,
 )
@@ -38,6 +39,7 @@ def domain():
         polite_requester=polite_requester,
         client=client,
         max_pages=3,
+        max_failed_pages=2,
     )
 
     return (
@@ -126,6 +128,71 @@ def test_get_raises_when_page_budget_is_exhausted(domain):
         instance.get(url)
 
     assert instance.pages_fetched == instance.max_pages
+    robots.allowed.assert_not_called()
+    requester.send_following_redirects.assert_not_called()
+
+
+def _response(status, url="https://example.com/dead"):
+    return httpx.Response(status, request=httpx.Request("GET", url))
+
+
+def test_error_status_counts_as_failed_not_fetched(domain):
+    instance, _, _, _, requester, _, _ = domain
+    dead = _response(404)
+    requester.send_following_redirects.return_value = dead
+
+    with pytest.raises(httpx.HTTPStatusError, match="Got status 404") as e:
+        instance.get(URL("https://example.com/dead"))
+
+    assert e.value.response is dead
+    assert e.value.response.status_code == 404
+    assert instance.pages_fetched == 0
+    assert instance.pages_failed == 1
+
+
+@pytest.mark.parametrize("status", [204, 304, 429, 503])
+def test_any_non_200_status_raises_with_its_response(domain, status):
+    instance, _, _, _, requester, _, _ = domain
+    requester.send_following_redirects.return_value = _response(status)
+
+    with pytest.raises(httpx.HTTPStatusError) as e:
+        instance.get(URL("https://example.com/dead"))
+
+    assert e.value.response.status_code == status
+
+
+@pytest.mark.parametrize("error", [
+    httpx.ConnectError("down"),
+    Disallowed("redirect refused"),
+    httpx.TooManyRedirects("loop"),
+])
+def test_requester_errors_count_as_failed(domain, error):
+    instance, _, _, _, requester, _, _ = domain
+    requester.send_following_redirects.side_effect = error
+
+    with pytest.raises(type(error)):
+        instance.get(URL("https://example.com/page"))
+
+    assert instance.pages_fetched == 0
+    assert instance.pages_failed == 1
+
+
+def test_get_stops_once_failed_budget_is_exhausted(domain):
+    instance, _, _, robots, requester, _, _ = domain
+    requester.send_following_redirects.return_value = _response(404)
+
+    for _ in range(instance.max_failed_pages):
+        with pytest.raises(httpx.HTTPStatusError):
+            instance.get(URL("https://example.com/dead"))
+
+    requester.send_following_redirects.reset_mock()
+    robots.allowed.reset_mock()
+
+    with pytest.raises(
+        FailedPageBudgetExceeded, match="max_failed_pages=2 reached"
+    ):
+        instance.get(URL("https://example.com/another"))
+
     robots.allowed.assert_not_called()
     requester.send_following_redirects.assert_not_called()
 
