@@ -33,6 +33,10 @@ class RetryAfterParseFailed(Exception):
     """Couldn't parse Retry-After value as secons or datetime"""
 
 
+class DelayTooLarge(Exception):
+    """A delay larger than a maximum was attempted set"""
+
+
 class PoliteRequester:
     def __init__(self,
                  polite_configuration: PolitenessConfiguration,
@@ -47,14 +51,23 @@ class PoliteRequester:
         self._last_started: dict[str, float] = {}
 
     def delay_for(self, crawl_delay: float | None) -> float:
-        # Config delay clamped to robots.txt's Crawl-delay if present
+        # robots.txt's Crawl-delay, if present and above the configured delay.
+        # A Crawl-delay above max_crawl_delay_seconds raises DelayTooLarge.
         if crawl_delay:
-            return max(self.polite_configuration.delay_seconds,
-                       min(
-                           crawl_delay,
-                           self.polite_configuration.max_crawl_delay_seconds
-                       )
-                       )
+            configuration_max_crawl_delay = (
+                self
+                .polite_configuration
+                .max_crawl_delay_seconds
+            )
+
+            # Only the site's value is checked against the limit
+            if crawl_delay > configuration_max_crawl_delay:
+                raise DelayTooLarge(
+                    "Requested crawl delay larger than "
+                    f"{configuration_max_crawl_delay} seconds"
+                )
+
+            return max(self.polite_configuration.delay_seconds, crawl_delay)
 
         return self.polite_configuration.delay_seconds
 
@@ -193,27 +206,30 @@ def _retry_after(response: httpx.Response) -> float | None:
     # value is either a delay in seconds or a timestamp
     value = response.headers.get("Retry-After")
     max_retry_delay = 120.0
+    delay = 0.0
 
     if not value:
         return None
 
     try:  # try seconds
         seconds = float(value)
-        return (
-            min(seconds, max_retry_delay) if (
-                seconds >= 0.0) else max_retry_delay
-        )
+        delay = seconds if seconds >= 0.0 else 5.0
 
     except ValueError:
         try:  # try datetime
-            return max(
+            delay = max(
                 0.0,
-                min(
-                    parsedate_to_datetime(value).timestamp() - time.time(),
-                    max_retry_delay
-                )
+                parsedate_to_datetime(value).timestamp() - time.time()
             )
 
         except (TypeError, ValueError):  # neither parsed
             print("Failed to parse Retry-After as seconds or datetime")
             return None
+
+    if delay > max_retry_delay:
+        raise DelayTooLarge(
+            "Requested Retry-After delay larger than "
+            f"{max_retry_delay} seconds"
+        )
+
+    return delay

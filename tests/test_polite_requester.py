@@ -244,3 +244,18 @@ def test_send_following_redirects_max_redirects(config, fake_time):
 
     assert client.get.call_count == config.max_redirects + 1
     assert admit.call_count == config.max_redirects
+
+
+def _retry_after_response(value: str) -> httpx.Response:
+    return httpx.Response(503, headers={"Retry-After": value})
+
+
+def test_retry_after_accepts_seconds_up_to_max():
+    response = _retry_after_response("120")
+    assert requester_module._retry_after(response, 120.0) == 120.0
+
+
+def test_retry_after_raises_when_seconds_exceed_max():
+    response = _retry_after_response("121")
+    with pytest.raises(requester_module.DelayTooLarge):
+        requester_module._retry_after(response, 120.0)

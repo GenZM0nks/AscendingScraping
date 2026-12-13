@@ -6,10 +6,11 @@ max_pages: 50
 
 politeness:
   delay_seconds: 1.0            # min. gap between requests to the same host
-  max_crawl_delay_seconds: 30   # a robots.txt Crawl-delay is honoured up to this cap
+  max_crawl_delay_seconds: 30   # a robots.txt Crawl-delay above this makes requests to that domain fail
   timeout_seconds: 20.0
   max_retries: 3                # on 429/5xx and network errors
   max_redirects: 3              # redirects followed per request before giving up
+  max_retry_delay_seconds: 120  # a Retry-After above this makes the request fail
 
 allowlist:
   - name: da.wikipedia
