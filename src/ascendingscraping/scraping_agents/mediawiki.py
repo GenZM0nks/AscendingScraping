@@ -32,7 +32,7 @@ class MediaWikiAgent(ApiAgent):
         return data
 
     def search(self,
-               query: str, *,
+               query: str,
                limit: int = 10,
                language: str | None = None
                ) -> list[SearchResult]:
