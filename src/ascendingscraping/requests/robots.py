@@ -55,28 +55,17 @@ class RobotsFetcher:
                 self.client, robots_url, admit_redirect=same_host_only
             )
 
-        except (httpx.HTTPError, Disallowed) as e:
+        # DelayTooLarge: the server's Retry-After exceeded
+        # max_retry_delay_seconds, so we never got the rules.
+        except (httpx.HTTPError, Disallowed, DelayTooLarge) as e:
             print(
-                "robots.txt unreachable for %s (%s): disallowing all",
-                origin,
-                e
+                f"robots.txt unreachable for {origin} ({e}): disallowing all"
             )
 
             return _parser(disallow_all=True)
 
-        except (DelayTooLarge) as e:
-            if response.status_code == 429:
-                return _parser(allow_all=True)
-
-            print(
-                "robots.txt crawl-delay too large. Disallowing",
-                origin,
-                e
-            )
-
-            return _parser(disallow_all=True)
-
-        if response.status_code >= 500:  # Assume disallow
+        # 5xx and 429: unreachable or rate-limited after retry, assume disallow
+        if response.status_code >= 500 or response.status_code == 429:
             return _parser(disallow_all=True)
 
         if response.status_code >= 400:  # no robots.txt => everything allowed
