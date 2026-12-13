@@ -40,9 +40,9 @@ class Session:
             transport=transport,
         )
 
-        self.politeRequester = PoliteRequester(self.configuration.politeness)
+        self.polite_requester = PoliteRequester(self.configuration.politeness)
         self.robots = RobotsFetcher(
-            self.client, self.politeRequester, config.user_agent
+            self.client, self.polite_requester, config.user_agent
         )
 
         self.domains = {
@@ -50,7 +50,7 @@ class Session:
                 e,
                 allowlist=config.allowlist,
                 robots=self.robots,
-                polite_requester=self.politeRequester,
+                polite_requester=self.polite_requester,
                 client=self.client,
                 max_pages=config.max_pages,
                 max_failed_pages=config.max_failed_pages,
