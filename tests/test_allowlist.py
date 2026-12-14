@@ -122,3 +122,17 @@ def test_api_endpoint_match_compares_normalized_urls():
 
     assert entry.permits(URL("https://example.com/w/x/../api.php?a=1"))
     assert not entry.permits(URL("http://example.com/w/api.php"))
+
+
+def test_url_deny_overrides_url_allow_on_decoded_url():
+    entry = AllowlistEntry(
+        name="wiki",
+        base_url=URL("https://da.example"),
+        url_allow=(r"^https://da\.example/wiki/",),
+        url_deny=(r"/wiki/(Speciel|Hjælp):", r"[?&]oldid="),
+    )
+
+    assert entry.permits(URL("https://da.example/wiki/København"))
+    assert not entry.permits(URL("https://da.example/wiki/Speciel:Tilfældig"))
+    assert not entry.permits(URL("https://da.example/wiki/Hj%C3%A6lp:X"))
+    assert not entry.permits(URL("https://da.example/wiki/X?oldid=1"))
