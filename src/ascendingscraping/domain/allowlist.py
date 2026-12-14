@@ -16,6 +16,18 @@ class AllowlistEntry:
     base_url: URL
     api: dict[URL, Any] = field(default_factory=dict)
     url_allow: tuple[str, ...] = ()  # regexes from config; empty => nothing
+    url_deny: tuple[str, ...] = ()  # regexes refused even if url_allow hits
+    seeds: tuple[URL, ...] = ()  # where a crawl of this entry starts
+    language: tuple[str, ...] = ()  # e.g. ("da",); empty => use api.locales
+    # "#id" or a tag name: only links inside it are crawled; None => all
+    links_within: str | None = None
+
+    @property
+    def languages(self) -> tuple[str, ...]:
+        """Languages this entry serves: `language`, else api.locales' keys."""
+        if self.language:
+            return self.language
+        return tuple(self.api.get("locales") or ())
 
     @property
     def host(self) -> str:
@@ -26,14 +38,18 @@ class AllowlistEntry:
         return self.api.get("url")
 
     def permits(self, url: URL) -> bool:
+        """The entry's own API endpoint, or a URL that matches url_allow
+        and no url_deny (traps like Special:Random, talk pages, ...)."""
         if url.host != self.host:
             return False
-        if self._is_api_endpoint(url):
+        if self.is_api_endpoint(url):
             return True  # the domain's own API endpoint
         decoded = unquote(url.raw)
+        if any(re.search(p, decoded) for p in self.url_deny):
+            return False
         return any(re.search(p, decoded) for p in self.url_allow)
 
-    def _is_api_endpoint(self, url: URL) -> bool:
+    def is_api_endpoint(self, url: URL) -> bool:
         api_url = self.api_url
         return (
             api_url is not None
