@@ -15,10 +15,24 @@ politeness:
   max_redirects: 3              # redirects followed per request before giving up
   max_retry_delay_seconds: 120  # a Retry-After above this makes the request fail
 
+crawl:
+  db_path: crawl.sqlite3        # SQLite output to store information crawled
+  seed_query_limit: 5           # search results used per query and allowlist entry
+  seed_queries:                 # language -> queries, sent to every entry serving that language
+    da: ["DevOps"]
+    en: ["DevOps"]
+
 allowlist:
   - name: da.wikipedia
     base_url: https://da.wikipedia.org
     url_allow: ['^https://da\.wikipedia\.org/wiki/'] # A regex, \ is an escape character, ^ means match beginning.
+    url_deny:
+      - '/wiki/(Speciel|Special|Diskussion|Bruger|Brugerdiskussion|Fil|Hjælp|Skabelon|MediaWiki|Modul|Wikipedia|Wiktionary):'
+      - '/wiki/[^/:]*diskussion:'
+      - '[?&](action|oldid|diff|curid|printable)='
+    language: da
+    links_within: '#mw-content-text' # We don't care about header or sidebar links.
+    seeds: ['https://da.wikipedia.org/wiki/DevOps'] # A seed is a place to start crawling from.
     api: 
       type: mediawiki
       url: https://da.wikipedia.org/w/api.php
@@ -27,6 +41,13 @@ allowlist:
   - name: en.wikipedia
     base_url: https://en.wikipedia.org
     url_allow: ['^https://en\.wikipedia\.org/wiki/']
+    url_deny:
+      - '/wiki/(Special|Talk|User|File|Help|Template|MediaWiki|Module|Wikipedia|Wiktionary|Draft):'
+      - '/wiki/[^/:]*_talk:'
+      - '[?&](action|oldid|diff|curid|printable)='
+    language: en
+    links_within: '#mw-content-text'
+    seeds: ['https://en.wikipedia.org/wiki/DevOps']
     api: 
       type: mediawiki
       url: https://en.wikipedia.org/w/api.php
@@ -35,6 +56,12 @@ allowlist:
   - name: da.wiktionary
     base_url: https://da.wiktionary.org
     url_allow: ['^https://da\.wiktionary\.org/wiki/']
+    url_deny:
+      - '/wiki/(Speciel|Special|Diskussion|Bruger|Brugerdiskussion|Fil|Hjælp|Skabelon|MediaWiki|Modul|Wikipedia|Wiktionary):'
+      - '/wiki/[^/:]*diskussion:'
+      - '[?&](action|oldid|diff|curid|printable)='
+    language: da
+    links_within: '#mw-content-text'
     api: 
       type: mediawiki
       url: https://da.wiktionary.org/w/api.php
@@ -43,6 +70,12 @@ allowlist:
   - name: en.wiktionary
     base_url: https://en.wiktionary.org
     url_allow: ['^https://en\.wiktionary\.org/wiki/']
+    url_deny:
+      - '/wiki/(Special|Talk|User|File|Help|Template|MediaWiki|Module|Wikipedia|Wiktionary|Draft):'
+      - '/wiki/[^/:]*_talk:'
+      - '[?&](action|oldid|diff|curid|printable)='
+    language: en
+    links_within: '#mw-content-text'
     api: 
       type: mediawiki
       url: https://en.wiktionary.org/w/api.php
@@ -50,6 +83,7 @@ allowlist:
 
   - name: ms-learn
     base_url: https://learn.microsoft.com
+    links_within: '#main'
     url_allow: ['^https://learn\.microsoft\.com/(en-us|da-dk)/'] # (en-us|da-dk) is a capture group, pipe means OR.
     api:
       type: mslearn
