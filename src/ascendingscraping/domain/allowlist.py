@@ -19,7 +19,7 @@ class AllowlistEntry:
     url_deny: tuple[str, ...] = ()  # regexes refused even if url_allow hits
     seeds: tuple[URL, ...] = ()  # where a crawl of this entry starts
     language: tuple[str, ...] = ()  # e.g. ("da",); empty => use api.locales
-    # "#id" or a tag name: only links inside it are crawled; None => all
+    # element id (no "#"): only links inside it are crawled; None => all
     links_within: str | None = None
 
     @property

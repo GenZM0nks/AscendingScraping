@@ -31,7 +31,7 @@ allowlist:
       - '/wiki/[^/:]*diskussion:'
       - '[?&](action|oldid|diff|curid|printable)='
     language: da
-    links_within: '#mw-content-text' # We don't care about header or sidebar links.
+    links_within: mw-content-text # We don't care about header or sidebar links.
     seeds: ['https://da.wikipedia.org/wiki/DevOps'] # A seed is a place to start crawling from.
     api: 
       type: mediawiki
@@ -46,7 +46,7 @@ allowlist:
       - '/wiki/[^/:]*_talk:'
       - '[?&](action|oldid|diff|curid|printable)='
     language: en
-    links_within: '#mw-content-text'
+    links_within: mw-content-text
     seeds: ['https://en.wikipedia.org/wiki/DevOps']
     api: 
       type: mediawiki
@@ -61,7 +61,7 @@ allowlist:
       - '/wiki/[^/:]*diskussion:'
       - '[?&](action|oldid|diff|curid|printable)='
     language: da
-    links_within: '#mw-content-text'
+    links_within: mw-content-text
     api: 
       type: mediawiki
       url: https://da.wiktionary.org/w/api.php
@@ -75,7 +75,7 @@ allowlist:
       - '/wiki/[^/:]*_talk:'
       - '[?&](action|oldid|diff|curid|printable)='
     language: en
-    links_within: '#mw-content-text'
+    links_within: mw-content-text
     api: 
       type: mediawiki
       url: https://en.wiktionary.org/w/api.php
@@ -83,7 +83,7 @@ allowlist:
 
   - name: ms-learn
     base_url: https://learn.microsoft.com
-    links_within: '#main'
+    links_within: main
     url_allow: ['^https://learn\.microsoft\.com/(en-us|da-dk)/'] # (en-us|da-dk) is a capture group, pipe means OR.
     api:
       type: mslearn

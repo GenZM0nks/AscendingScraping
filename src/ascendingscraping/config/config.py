@@ -169,17 +169,22 @@ def _allowlist_entry(raw: Mapping[str, Any]) -> AllowlistEntry:
     )
 
 
-TAG_ID_SCOPE = re.compile(r"^#?[A-Za-z][\w-]*$")
+# A letter, then letters, digits, "_" or "-": always safe to use as "#id".
+ELEMENT_ID = re.compile(r"^[A-Za-z][\w-]*$")
 
 
 def _links_within(value: Any, name: str) -> str | None:
-    """None, or "#id" / a tag name; anything else is a config error."""
+    """None, or an element id (without "#"); else a config error."""
     if value is None:
         return None
 
-    if not isinstance(value, str) or not TAG_ID_SCOPE.match(value):
+    where = f"allowlist[{name}].links_within"
+    if isinstance(value, str) and value.startswith("#"):
+        raise ValueError(f"{where}: write the id without '#', got {value!r}")
+
+    if not isinstance(value, str) or not ELEMENT_ID.match(value):
         raise ValueError(
-            f"allowlist[{name}].links_within must be '#id' or a tag name, "
+            f"{where} must be an element id like 'mw-content-text', "
             f"got {value!r}"
         )
 
