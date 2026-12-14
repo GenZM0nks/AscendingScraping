@@ -74,19 +74,20 @@ class Domain:
             self,
             url: str | URL,
             params: dict | None = None,
-            check_robots: bool = True
+            check_robots: bool = True,
+            count_page: bool = True,
     ) -> httpx.Response:
         """Send `url` through the gate. A redirect chain counts as one page.
 
         `check_robots=False` exempts only the URL asked for (e.g. a
         MediaWiki API endpoint), never a redirect target.
+
+        `count_page=False` keeps a success off max_pages (API calls are not
+        pages of content); a failure still counts against max_failed_pages.
         """
         _url = (url if isinstance(url, URL) else URL(url)).with_params(params)
-
         self._check_allowlist(_url)
-
         self._check_budgets()
-
         crawl_delay = self._check_robots(_url) if check_robots else None
 
         try:
@@ -112,7 +113,8 @@ class Domain:
                 response=response,
             )
 
-        self.pages_fetched += 1
+        if count_page:
+            self.pages_fetched += 1
         return response
 
     def _check_budgets(self) -> None:
