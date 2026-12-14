@@ -92,5 +92,54 @@ def test_load_config_rejects_scalar_url_allow(tmp_path):
         encoding="utf-8",
     )
 
-    with pytest.raises(ValueError, match=r"url_allow must be a non-empty list"):
+    with pytest.raises(
+        ValueError,
+        match=r"url_allow must be a non-empty list"
+    ):
+        load_config(path)
+
+
+def test_load_config_reads_crawl_section_and_entry_crawl_fields(tmp_path):
+    path = tmp_path / "config.yaml"
+    path.write_text(yaml.safe_dump({
+        "user_agent": "bot",
+        "crawl": {"db_path": "out.db", "seed_queries": {"da": ["ost"]}},
+        "allowlist": [
+            {"name": "w", "base_url": "https://w.example",
+             "url_allow": ["^https://w[.]example/"],
+             "url_deny": ["Special:"], "language": "da",
+             "links_within": "mw-content-text",
+             "seeds": ["https://w.example/wiki/Start#x"]},
+            {"name": "l", "base_url": "https://l.example",
+             "url_allow": ["^https://l[.]example/"],
+             "api": {"locales": {"en": "en-us", "da": "da-dk"}}},
+        ],
+    }, sort_keys=False))
+
+    config = load_config(path)
+
+    w, learn = config.allowlist.get("w"), config.allowlist.get("l")
+    assert str(config.crawl.db_path) == "out.db"
+    assert config.crawl.seed_queries == {"da": ("ost",)}
+    assert w.url_deny == ("Special:",)
+    assert w.languages == ("da",)
+    assert [str(s) for s in w.seeds] == ["https://w.example/wiki/Start#x"]
+    assert learn.languages == ("en", "da") and learn.url_deny == ()
+    assert w.links_within == "mw-content-text"
+    assert learn.links_within is None
+
+
+@pytest.mark.parametrize("links_within", [
+    "#main", "main article", "div.content", "9lives", "", 3, ["main"],
+])
+def test_load_config_rejects_bad_links_within(tmp_path, links_within):
+    path = tmp_path / "config.yaml"
+    path.write_text(yaml.safe_dump({
+        "user_agent": "bot",
+        "allowlist": [{"name": "w", "base_url": "https://w.example",
+                       "url_allow": ["^https://w[.]example/"],
+                       "links_within": links_within}],
+    }))
+
+    with pytest.raises(ValueError, match="links_within"):
         load_config(path)
