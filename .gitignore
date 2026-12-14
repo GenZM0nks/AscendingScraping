@@ -227,3 +227,7 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
+
+# Crawler output (crawl.db_path)
+crawl.sqlite3
+crawl.sqlite3-journal
