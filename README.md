@@ -4,14 +4,19 @@ We use `uv` for project management and easy set up of dependencies. Currently, t
 
 ## Crawling
 ```
-uv run ascendingscraping crawl [--config config.yaml] [--db crawl.sqlite3]
+uv run ascendingscraping crawl [--config config.yaml] [--db crawl.sqlite3] [--resume]
 ```
 The crawler starts from each allowlist entry's `seeds` plus the search results for `crawl.seed_queries`.
 Queries are grouped by language, and each one is sent only to the entries serving that language.
 It then fetches pages one at a time through the polite `Session` and follows links the allowlist permits: matched by `url_allow` and not by `url_deny`.
 `url_deny` is enforced for every request (crawler, `Session.get()`, redirect targets), not only by the crawler.
 A domain stops when its `max_pages` / `max_failed_pages` budget is used up.
-Each run starts fresh. An interrupted run is never resumed; it stays in the database with `runs.finished_at` empty.
+An interrupted run stays in the database with `runs.finished_at` empty.
+
+Each run starts fresh, unless given `--resume`. Then it reads every earlier run in the database, interrupted ones included:
+- Pages already stored are not fetched again.
+- New seeds are queued first, then the links earlier runs found but never fetched, so the crawl picks up where it stopped. Failed and skipped URLs are tried again.
+- `max_pages` still counts per run, so each run gets a fresh budget for new pages.
 
 Output (SQLite):
 - `pages`: one row per stored page. `html` is zlib-compressed UTF-8, and `language` is taken from `<html lang>`, then a URL locale, then the entry's `language`.
