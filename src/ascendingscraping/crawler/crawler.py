@@ -6,6 +6,9 @@ store it, queue its allowlisted links.
 The crawl ends when no URLs are left. Once a domain raises
 PageBudgetExceeded it is retired, and its queued URLs are skipped without
 another request.
+
+Given what earlier runs left (Store.previous), a run skips their stored
+pages and queues their unvisited links after the seeds.
 """
 
 from __future__ import annotations
@@ -19,7 +22,7 @@ import httpx
 from ascendingscraping.crawler.canonical import canonical, crawlable
 from ascendingscraping.crawler.frontier import Frontier
 from ascendingscraping.crawler.resolve import ResolvedPage, resolve_page
-from ascendingscraping.crawler.store import Store
+from ascendingscraping.crawler.store import Previous, Store
 from ascendingscraping.domain.domain import Domain, PageBudgetExceeded
 from ascendingscraping.domain.url import URL
 
@@ -57,10 +60,22 @@ class Crawler:
         self.stored: set[str] = set()  # canonical URLs already stored
         self.stats = CrawlStats()
 
-    def run(self, seeds: Iterable[URL]) -> CrawlStats:
+    def run(
+        self, seeds: Iterable[URL], previous: Previous | None = None
+    ) -> CrawlStats:
         self.store.start_run()
+        if previous is not None:
+            for raw in previous.done:
+                url = URL(raw)
+                self.frontier.mark_seen(url)
+                self.stored.add(url.raw)
+
         for seed in seeds:
             self.enqueue(seed)
+
+        if previous is not None:
+            for raw in previous.pending:
+                self.enqueue(URL(raw))
 
         while (url := self.frontier.pop()) is not None:
             self.visit(url)

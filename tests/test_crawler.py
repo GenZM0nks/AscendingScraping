@@ -74,8 +74,11 @@ class Site:
 
 @pytest.fixture
 def run(tmp_path):
-    """run(config, site, seeds) -> (stats, db connection)."""
-    def _run(config, site, seeds):
+    """
+    run(config, site, seeds, resume=False) -> (stats, db connection).
+    Every call in a test writes to the same db.
+    """
+    def _run(config, site, seeds, resume=False):
         clock = {"now": 0.0}
 
         def sleep(seconds):
@@ -86,7 +89,8 @@ def run(tmp_path):
 
         with session, Store(tmp_path / "crawl.db") as store:
             crawler = Crawler(session, store)
-            stats = crawler.run(URL(s) for s in seeds)
+            previous = store.previous() if resume else None
+            stats = crawler.run((URL(s) for s in seeds), previous)
 
         return stats, sqlite3.connect(tmp_path / "crawl.db")
 
@@ -245,3 +249,34 @@ def test_failures_and_budget_stop_a_domain_not_the_crawl(run):
     outcomes = dict(db.execute("SELECT url, outcome FROM fetches"))
     assert outcomes[W + "Gone"] == "failed"
     assert outcomes[W + "Pdf"] == "skipped"  # We only want HTML
+
+
+def test_resume_skips_stored_pages_and_continues_from_their_links(run):
+    site = Site({
+        W + "A": generate_html(
+            "<a href='Gone'>g</a><a href='B'>b</a>"
+            "<a href='C'>c</a><a href='D'>d</a>"
+        ),
+        W + "B": generate_html(""),
+        W + "C": generate_html(""),
+        W + "D": generate_html(""),
+        W + "E": generate_html("<a href='B'>b</a>"),
+    })
+    config = make_configuration(
+        [generate_allowlist_entry("w", "w.example")], max_pages=3
+    )
+
+    run(config, site, [W + "A"])
+    # Gone fails; D is past the budget and never requested
+    assert site.requests == [W + "A", W + "Gone", W + "B", W + "C"]
+
+    site.pages[W + "Gone"] = generate_html("")
+    site.requests.clear()
+    _, db = run(config, site, [W + "A", W + "E"], resume=True)
+
+    # A and B are stored already; the new seed E comes before the pending
+    # Gone (retried) and D
+    assert site.requests == [W + "E", W + "Gone", W + "D"]
+    assert get_stored_urls(db) == [
+        W + "A", W + "B", W + "C", W + "E", W + "Gone", W + "D"
+    ]
