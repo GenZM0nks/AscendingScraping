@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 import math
 import re
 from pathlib import Path
@@ -49,7 +49,7 @@ def _positive_number(
     raw: Mapping[str, Any],
     key: str,
     default: float,
-) -> float | None:
+) -> float:
     value = raw.get(key, default)  # Set default value if key was missing
     if value is None:
         print(f"{key} was None, using default")
@@ -69,38 +69,17 @@ def _positive_number(
 
 
 def _enforce_minimum_politeness_config(
-    configuration_yaml_raw: dict[str, Any],
+    raw: Mapping[str, Any],
 ) -> PolitenessConfiguration:
     defaults = PolitenessConfiguration()
+    values = {}
+    for f in fields(PolitenessConfiguration):
+        default = getattr(defaults, f.name)
+        value = _positive_number(raw, f.name, default)
+        is_count = isinstance(default, int)
+        values[f.name] = math.ceil(value) if is_count else value
 
-    delay_seconds = _positive_number(
-        configuration_yaml_raw, "delay_seconds", defaults.delay_seconds)
-    crawl_delay = _positive_number(
-        configuration_yaml_raw,
-        "max_crawl_delay_seconds",
-        defaults.max_crawl_delay_seconds
-    )
-    timeout = _positive_number(
-        configuration_yaml_raw, "timeout_seconds", defaults.timeout_seconds)
-    retries = _positive_number(
-        configuration_yaml_raw, "max_retries", defaults.max_retries)
-    redirects = _positive_number(
-        configuration_yaml_raw, "max_redirects", defaults.max_redirects)
-    retry_delay = _positive_number(
-        configuration_yaml_raw,
-        "max_retry_delay_seconds",
-        defaults.max_retry_delay_seconds
-    )
-
-    # I know the max_retries line is borderline criminal, but saves duplication
-    return PolitenessConfiguration(
-        delay_seconds,
-        crawl_delay,
-        timeout,
-        math.ceil(retries),
-        math.ceil(redirects),
-        retry_delay,
-    )
+    return PolitenessConfiguration(**values)
 
 
 def _config_url(value: Any, where: str) -> URL:
