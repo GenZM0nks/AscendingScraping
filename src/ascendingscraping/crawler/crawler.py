@@ -81,6 +81,14 @@ class Crawler:
         return self.frontier.add(url)
 
     def visit(self, url: URL) -> None:
+        try:
+            self._visit(url)
+        except Exception as error:
+            self.stats.failed += 1
+            log.exception("crashed on %s", url)
+            self.store.log(url.raw, "failed", repr(error))
+
+    def _visit(self, url: URL) -> None:
         domain = self.session.domain_for(url)
         if domain.name in self.retired:
             self.stats.unvisited += 1

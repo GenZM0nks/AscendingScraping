@@ -26,14 +26,14 @@ from ascendingscraping.requests.polite_requester import (
     Disallowed,
 )
 from ascendingscraping.requests.session import Session
-from ascendingscraping.scraping_agents.mediawiki import MediaWikiApiError
+from ascendingscraping.scraping_agents import ApiError
 
 log = logging.getLogger(__name__)
 
-# What a failed search can raise; one failed query never stops the crawl.
+# Expected ways a search fails, logged as a one-line warning. Anything else
+# is a bug and is logged with its traceback. Either way the crawl goes on.
 SEARCH_ERRORS = (
-    httpx.HTTPError, Disallowed, DelayTooLarge, PageBudgetExceeded,
-    MediaWikiApiError, ValueError, KeyError,
+    httpx.HTTPError, Disallowed, DelayTooLarge, PageBudgetExceeded, ApiError,
 )
 
 
@@ -57,13 +57,21 @@ def _search_seeds(
     queries: tuple[str, ...],
     limit: int,
 ) -> Iterator[URL]:
-    agent = session.agent(entry.name)
+    try:
+        agent = session.agent(entry.name)
+    except ValueError as error:  # unknown api.type
+        log.error("seed search %s skipped: %s", entry.name, error)
+        return
+
     for query in queries:
         try:
             results = agent.search(query, limit=limit, language=language)
         except SEARCH_ERRORS as error:
             log.warning("seed search %s %r failed: %s", entry.name, query,
                         error)
+            continue
+        except Exception:
+            log.exception("seed search %s %r crashed", entry.name, query)
             continue
 
         for result in results:

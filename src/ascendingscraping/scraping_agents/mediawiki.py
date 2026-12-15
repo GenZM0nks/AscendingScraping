@@ -9,10 +9,14 @@ from __future__ import annotations
 
 from urllib.parse import quote
 
-from ascendingscraping.scraping_agents.base_agent import ApiAgent, SearchResult
+from ascendingscraping.scraping_agents.base_agent import (
+    ApiAgent,
+    ApiError,
+    SearchResult,
+)
 
 
-class MediaWikiApiError(Exception):
+class MediaWikiApiError(ApiError):
     """The API still answered with a maxlag error after all retries."""
 
 
@@ -60,4 +64,5 @@ class MediaWikiAgent(ApiAgent):
                 updated_datetime=h.get("timestamp"),
             )
             for h in data.get("query", {}).get("search", [])
+            if h.get("title")
         ]

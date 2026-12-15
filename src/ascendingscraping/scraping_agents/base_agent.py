@@ -12,6 +12,10 @@ from ascendingscraping.domain.allowlist import ApiConfiguration
 from ascendingscraping.domain.domain import Domain
 
 
+class ApiError(Exception):
+    """The API answered, but not with something the agent can use."""
+
+
 @dataclass(frozen=True)
 class SearchResult:
     title: str
@@ -26,7 +30,7 @@ class ApiAgent(ABC):
         self.domain = domain
         self.api: ApiConfiguration = domain.entry.api
 
-    def call(self, parameters: dict):
+    def call(self, parameters: dict) -> dict:
         response = self.domain.get(
             self.api.url,
             parameters,
@@ -35,7 +39,15 @@ class ApiAgent(ABC):
         )
 
         response.raise_for_status()
-        return response.json()
+        try:
+            data = response.json()
+        except ValueError as error:
+            raise ApiError(f"{self.domain.name}: not JSON: {error}") from None
+
+        if not isinstance(data, dict):
+            raise ApiError(f"{self.domain.name}: not a JSON object: {data!r}")
+
+        return data
 
     @abstractmethod
     def search(

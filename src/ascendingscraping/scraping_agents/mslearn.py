@@ -4,7 +4,11 @@ learn.microsoft.com public search API (supports da-dk)
 
 from __future__ import annotations
 
-from ascendingscraping.scraping_agents.base_agent import ApiAgent, SearchResult
+from ascendingscraping.scraping_agents.base_agent import (
+    ApiAgent,
+    ApiError,
+    SearchResult,
+)
 
 
 class MsLearnAgent(ApiAgent):
@@ -19,7 +23,7 @@ class MsLearnAgent(ApiAgent):
         try:
             return locales[language]
         except KeyError:
-            raise ValueError(
+            raise ApiError(
                 f"{self.domain.name}: no locale for language {language!r}"
             ) from None
 
