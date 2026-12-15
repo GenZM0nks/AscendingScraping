@@ -25,7 +25,7 @@ from ascendingscraping.crawler.page_info import (
     extract_page_info,
 )
 
-from ascendingscraping.crawler.store import Store
+from ascendingscraping.crawler.store import Page, Store
 from ascendingscraping.domain.domain import Domain, PageBudgetExceeded
 from ascendingscraping.domain.url import URL
 
@@ -188,16 +188,16 @@ class Crawler:
             for target, text, _ in links
         ]
         self.store.add_page(
-            {
-                "url": url.raw,
-                "final_url": final.raw,
-                "canonical": canon.raw,
-                "domain": domain.name,
-                "status": response.status_code,
-                "content_type": response.headers.get("Content-Type"),
-                "language": language,
-                "html": response.text,
-            },
+            Page(
+                url=url.raw,
+                final_url=final.raw,
+                canonical=canon.raw,
+                domain=domain.name,
+                status=response.status_code,
+                html=response.text,
+                content_type=response.headers.get("Content-Type"),
+                language=language,
+            ),
             edges,
         )
         self.stored.add(canon.raw)
