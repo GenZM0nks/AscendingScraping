@@ -18,14 +18,8 @@ import httpx
 
 from ascendingscraping.crawler.canonical import canonical, crawlable
 from ascendingscraping.crawler.frontier import Frontier
-from ascendingscraping.crawler.language import detect_language
-
-from ascendingscraping.crawler.page_info import (
-    PageInfo,
-    extract_page_info,
-)
-
-from ascendingscraping.crawler.store import Page, Store
+from ascendingscraping.crawler.resolve import ResolvedPage, resolve_page
+from ascendingscraping.crawler.store import Store
 from ascendingscraping.domain.domain import Domain, PageBudgetExceeded
 from ascendingscraping.domain.url import URL
 
@@ -128,78 +122,30 @@ class Crawler:
         if not content_type.lower().startswith(HTML_TYPES):
             return self._skip(url, f"not HTML: {content_type!r}")
 
-        info = extract_page_info(
-            response.text, content_id=domain.entry.links_within
+        resolved = resolve_page(
+            url, final, response, domain.entry, self.allowlist
         )
-        canon = self._canonical_of(info, final)
+        canon = resolved.canonical
+        self.frontier.mark_seen(canon)
 
         if canon.raw in self.stored:
             return self._skip(url, f"duplicate of {canon}")
 
-        links = self._links(info, final)
-        if info.noindex:
+        if resolved.noindex:
             self._skip(url, "noindex")
         else:
-            self._store(url, final, canon, info, links, response, domain)
+            self._store(resolved)
 
-        if not info.nofollow:
-            for target, _, nofollow in links:
-                if not nofollow:
-                    self.enqueue(target)
+        for link in resolved.links:
+            if link.follow:
+                self.enqueue(link.url)
 
-    def _canonical_of(self, info: PageInfo, final: URL) -> URL:
-        """rel=canonical if it points within the same allowlist entry,
-        else the final URL. Either way it is marked seen.
-
-        See https://en.wikipedia.org/wiki/Canonical_link_element
-        """
-        canon = final
-        if info.canonical_href:
-            target = canonical(info.canonical_href, base=final)
-            entry = self.allowlist.entry_for(final)
-
-            if target and self.allowlist.entry_for(target) is entry:
-                canon = target
-
-        self.frontier.mark_seen(canon)
-        return canon
-
-    def _links(self, info: PageInfo, final: URL) -> list[tuple]:
-        """(URL, anchor_text, nofollow) for every usable content link."""
-        base = final
-        if info.base_href:
-            base = canonical(info.base_href, base=final) or final
-
-        links = []
-        for link in info.links:
-            target = canonical(link.href, base=base)
-
-            if target is not None:
-                links.append((target, link.anchor_text, link.nofollow))
-
-        return links
-
-    def _store(self, url, final, canon, info, links, response, domain):
-        language = detect_language(
-            info.lang, final, domain.entry.languages
-        )
-        edges = [
-            (target.raw, text, crawlable(target, self.allowlist) is not None)
-            for target, text, _ in links
-        ]
+    def _store(self, resolved: ResolvedPage) -> None:
         self.store.add_page(
-            Page(
-                url=url.raw,
-                final_url=final.raw,
-                canonical=canon.raw,
-                domain=domain.name,
-                status=response.status_code,
-                html=response.text,
-                content_type=response.headers.get("Content-Type"),
-                language=language,
-            ),
-            edges,
+            resolved.page,
+            [(link.url.raw, link.anchor_text, link.on_allowlist)
+             for link in resolved.links],
         )
-        self.stored.add(canon.raw)
+        self.stored.add(resolved.canonical.raw)
         self.stats.stored += 1
-        log.info("stored %s (%s)", canon, language)
+        log.info("stored %s (%s)", resolved.canonical, resolved.page.language)
