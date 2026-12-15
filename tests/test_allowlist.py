@@ -3,7 +3,11 @@
 import pytest
 
 from ascendingscraping.domain.url import URL
-from ascendingscraping.domain.allowlist import Allowlist, AllowlistEntry
+from ascendingscraping.domain.allowlist import (
+    Allowlist,
+    AllowlistEntry,
+    ApiConfiguration,
+)
 
 
 def test_rejects_url_on_same_host_when_patterns_are_empty():
@@ -58,7 +62,7 @@ def test_api_endpoint_is_permitted_without_matching_url_allow():
     entry = AllowlistEntry(
         name="service",
         base_url=URL("https://example.com"),
-        api={"url": URL("https://example.com/api")},
+        api=ApiConfiguration("mediawiki", URL("https://example.com/api")),
         url_allow=(r"^https://example.com/public/",),
     )
 
@@ -70,7 +74,7 @@ def test_api_endpoint_match_ignores_query_string():
     entry = AllowlistEntry(
         name="service",
         base_url=URL("https://example.com"),
-        api={"url": URL("https://example.com/api")},
+        api=ApiConfiguration("mediawiki", URL("https://example.com/api")),
         url_allow=(r"^https://example.com/public/",),
     )
 
@@ -81,7 +85,7 @@ def test_api_endpoint_match_does_not_match_a_different_path():
     entry = AllowlistEntry(
         name="service",
         base_url=URL("https://example.com"),
-        api={"url": URL("https://example.com/api")},
+        api=ApiConfiguration("mediawiki", URL("https://example.com/api")),
         url_allow=(r"^https://example.com/public/",),
     )
 
@@ -116,7 +120,9 @@ def test_api_endpoint_match_compares_normalized_urls():
     entry = AllowlistEntry(
         name="service",
         base_url=URL("https://example.com"),
-        api={"url": URL("https://EXAMPLE.com:443/w/./api.php")},
+        api=ApiConfiguration(
+            "mediawiki", URL("https://EXAMPLE.com:443/w/./api.php")
+        ),
         url_allow=(r"^https://example.com/public/",),
     )
 

@@ -18,7 +18,7 @@ AGENTS: dict[str, type[ApiAgent]] = {
 
 
 def make_agent(domain: Domain) -> ApiAgent:
-    kind = domain.api.get("type")
+    kind = domain.entry.api.type if domain.entry.api else None
     try:
         return AGENTS[kind](domain)
     except KeyError:

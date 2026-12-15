@@ -4,6 +4,8 @@ from unittest.mock import Mock
 import httpx
 import pytest
 
+from ascendingscraping.domain.allowlist import ApiConfiguration
+from ascendingscraping.domain.url import URL
 from ascendingscraping.scraping_agents.mediawiki import (
     MediaWikiAgent,
     MediaWikiApiError,
@@ -13,11 +15,14 @@ from ascendingscraping.scraping_agents.mediawiki import (
 def _agent(response: httpx.Response) -> MediaWikiAgent:
     domain = Mock()
     domain.name = "en.wikipedia"
-    domain.api = {
-        "url": "https://en.wikipedia.org/w/api.php",
-        "check_robots": False
-    }
-    domain.entry = SimpleNamespace(base_url="https://en.wikipedia.org")
+    domain.entry = SimpleNamespace(
+        base_url="https://en.wikipedia.org",
+        api=ApiConfiguration(
+            "mediawiki",
+            URL("https://en.wikipedia.org/w/api.php"),
+            check_robots=False,
+        ),
+    )
     domain.get.return_value = response
     return MediaWikiAgent(domain)
 

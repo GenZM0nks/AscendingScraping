@@ -43,7 +43,7 @@ def seed_urls(session: Session, config: Configuration) -> Iterator[URL]:
 
     for language, queries in config.crawl.seed_queries.items():
         for entry in config.allowlist:
-            if language in entry.languages and entry.api.get("type"):
+            if language in entry.languages and entry.api is not None:
                 yield from _search_seeds(
                     session, entry, language, queries,
                     config.crawl.seed_query_limit,

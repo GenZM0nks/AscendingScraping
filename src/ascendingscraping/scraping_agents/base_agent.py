@@ -8,6 +8,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import ClassVar
 
+from ascendingscraping.domain.allowlist import ApiConfiguration
 from ascendingscraping.domain.domain import Domain
 
 
@@ -23,17 +24,13 @@ class ApiAgent(ABC):
 
     def __init__(self, domain: Domain):
         self.domain = domain
-        self.api = domain.api
-
-    @property
-    def check_robots(self) -> bool:
-        return bool(self.api.get("check_robots", True))
+        self.api: ApiConfiguration = domain.entry.api
 
     def call(self, parameters: dict):
         response = self.domain.get(
-            self.api["url"],
+            self.api.url,
             parameters,
-            check_robots=self.check_robots,
+            check_robots=self.api.check_robots,
             count_page=False,  # max_pages counts content pages, not API calls
         )
 

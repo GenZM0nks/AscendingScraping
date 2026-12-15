@@ -10,7 +10,11 @@ from typing import Any, Mapping
 
 import yaml
 
-from ascendingscraping.domain.allowlist import Allowlist, AllowlistEntry
+from ascendingscraping.domain.allowlist import (
+    Allowlist,
+    AllowlistEntry,
+    ApiConfiguration,
+)
 from ascendingscraping.domain.url import URL
 
 DEFAULT_CONFIG = Path(__file__).resolve().parents[3] / "config.yaml"
@@ -120,14 +124,10 @@ def _allowlist_entry(raw: Mapping[str, Any]) -> AllowlistEntry:
     name = raw["name"]
     at = f"allowlist[{name}]."  # error-message prefix for this entry's keys
 
-    api = dict(raw.get("api") or {})
-    if "url" in api:
-        api["url"] = _config_url(api["url"], at + "api.url")
-
     return AllowlistEntry(
         name=name,
         base_url=_config_url(raw.get("base_url"), at + "base_url"),
-        api=api,
+        api=_api_config(raw.get("api"), at + "api"),
         url_allow=_config_url_allow_deny(
             raw.get("url_allow"), at + "url_allow"
         ),
@@ -144,6 +144,42 @@ def _allowlist_entry(raw: Mapping[str, Any]) -> AllowlistEntry:
         links_within=_links_within(
             raw.get("links_within"), at + "links_within"
         ),
+    )
+
+
+def _api_config(value: Any, where: str) -> ApiConfiguration | None:
+    """None, or an ApiConfiguration with a type and url; else a config error.
+    """
+    if value is None:
+        return None
+
+    if not isinstance(value, dict):
+        raise ValueError(f"{where} must be a mapping, got {value!r}")
+
+    kind = value.get("type")
+    if not isinstance(kind, str) or not kind:
+        raise ValueError(
+            f"{where}.type must be an API type like 'mediawiki', got {kind!r}"
+        )
+
+    check_robots = value.get("check_robots", True)
+    if not isinstance(check_robots, bool):
+        raise ValueError(
+            f"{where}.check_robots must be true or false, "
+            f"got {check_robots!r}"
+        )
+
+    locales = value.get("locales") or {}
+    if not isinstance(locales, dict) or not all(
+        isinstance(k, str) and isinstance(v, str) for k, v in locales.items()
+    ):
+        raise ValueError(f"{where}.locales must map a language to a locale")
+
+    return ApiConfiguration(
+        type=kind,
+        url=_config_url(value.get("url"), where + ".url"),
+        check_robots=check_robots,
+        locales=dict(locales),
     )
 
 
@@ -168,7 +204,7 @@ def _links_within(value: Any, where: str) -> str | None:
     return value
 
 
-def _list(value: Any, name: str, key: str, scalar_ok: bool = False) -> list:
+def _list(value: Any, name: str, scalar_ok: bool = False) -> list:
     if value is None:
         return []
 

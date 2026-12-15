@@ -66,10 +66,6 @@ class Domain:
     def name(self) -> str:
         return self.entry.name
 
-    @property
-    def api(self) -> dict:
-        return self.entry.api
-
     def get(
             self,
             url: str | URL,

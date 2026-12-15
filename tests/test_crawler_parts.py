@@ -5,7 +5,11 @@ import pytest
 from ascendingscraping.crawler.canonical import canonical, crawlable
 from ascendingscraping.crawler.frontier import Frontier
 from ascendingscraping.crawler.page_info import extract_page_info
-from ascendingscraping.domain.allowlist import Allowlist, AllowlistEntry
+from ascendingscraping.domain.allowlist import (
+    Allowlist,
+    AllowlistEntry,
+    ApiConfiguration,
+)
 from ascendingscraping.domain.url import URL
 
 
@@ -26,7 +30,7 @@ def test_crawlable_excludes_api_endpoint_and_denied():
     entry = AllowlistEntry(
         name="w",
         base_url=URL("https://w.example"),
-        api={"url": URL("https://w.example/w/api.php")},
+        api=ApiConfiguration("mediawiki", URL("https://w.example/w/api.php")),
         url_allow=("^https://w[.]example/",),
         url_deny=("Special:",),
     )

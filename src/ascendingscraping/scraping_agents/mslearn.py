@@ -11,7 +11,7 @@ class MsLearnAgent(ApiAgent):
     kind = "mslearn"
 
     def locale(self, language: str | None) -> str:
-        locales: dict[str, str] = self.api.get("locales") or {"en": "en-us"}
+        locales = self.api.locales or {"en": "en-us"}
 
         if language is None:
             return next(iter(locales.values()))

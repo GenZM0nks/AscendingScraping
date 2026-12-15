@@ -112,7 +112,8 @@ def test_load_config_reads_crawl_section_and_entry_crawl_fields(tmp_path):
              "seeds": ["https://w.example/wiki/Start#x"]},
             {"name": "l", "base_url": "https://l.example",
              "url_allow": ["^https://l[.]example/"],
-             "api": {"locales": {"en": "en-us", "da": "da-dk"}}},
+             "api": {"type": "mslearn", "url": "https://l.example/api",
+                     "locales": {"en": "en-us", "da": "da-dk"}}},
         ],
     }, sort_keys=False))
 
@@ -142,4 +143,32 @@ def test_load_config_rejects_bad_links_within(tmp_path, links_within):
     }))
 
     with pytest.raises(ValueError, match="links_within"):
+        load_config(path)
+
+
+API_URL = "https://w.example/w/api.php"
+
+
+@pytest.mark.parametrize("api, match", [
+    ("mediawiki", r"api must be a mapping"),
+    ({"url": API_URL}, r"api\.type"),
+    ({"type": "", "url": API_URL}, r"api\.type"),
+    ({"type": "mediawiki"}, r"api\.url"),
+    ({"type": "mediawiki", "url": "ftp://w.example"}, r"api\.url"),
+    ({"type": "mediawiki", "url": API_URL, "check_robots": "no"},
+     r"api\.check_robots"),
+    ({"type": "mslearn", "url": API_URL, "locales": ["da"]}, r"api\.locales"),
+    ({"type": "mslearn", "url": API_URL, "locales": {"da": 1}},
+     r"api\.locales"),
+])
+def test_load_config_rejects_bad_api(tmp_path, api, match):
+    path = tmp_path / "config.yaml"
+    path.write_text(yaml.safe_dump({
+        "user_agent": "bot",
+        "allowlist": [{"name": "w", "base_url": "https://w.example",
+                       "url_allow": ["^https://w[.]example/"],
+                       "api": api}],
+    }))
+
+    with pytest.raises(ValueError, match=match):
         load_config(path)
