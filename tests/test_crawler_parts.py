@@ -20,6 +20,8 @@ from ascendingscraping.domain.url import URL
     ("mailto:a@b.c", None),
     ("javascript:void(0)", None),
     ("#top", "https://w.example/wiki/A"),
+    ("http://[::1", None),  # urljoin itself raises on these two
+    ("https://℀.org/", None),
 ])
 def test_canonical_resolves_and_drops_fragment(href, expected):
     result = canonical(href, base="https://w.example/wiki/A")

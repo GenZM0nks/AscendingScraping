@@ -11,8 +11,8 @@ from ascendingscraping.domain.url import URL
 def canonical(url: str | URL, base: str | URL | None = None) -> URL | None:
     """`url` (resolved against `base`) without its #fragment, or None if it
     isn't an absolute http(s) URL (mailto:, javascript:, garbage, ...)."""
-    raw = urljoin(str(base), str(url)) if base is not None else str(url)
-    try:
+    try:  # urljoin raises on some malformed hrefs too, e.g. "http://[::1"
+        raw = urljoin(str(base), str(url)) if base is not None else str(url)
         parts = urlsplit(raw)
         return URL(urlunsplit(parts._replace(fragment="")))
     except ValueError:
