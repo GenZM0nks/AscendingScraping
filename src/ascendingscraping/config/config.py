@@ -118,33 +118,32 @@ def _config_url_allow_deny(
 
 def _allowlist_entry(raw: Mapping[str, Any]) -> AllowlistEntry:
     name = raw["name"]
+    at = f"allowlist[{name}]."  # error-message prefix for this entry's keys
 
     api = dict(raw.get("api") or {})
     if "url" in api:
-        api["url"] = _config_url(api["url"], f"allowlist[{name}].api.url")
+        api["url"] = _config_url(api["url"], at + "api.url")
 
     return AllowlistEntry(
         name=name,
-        base_url=_config_url(
-            raw.get("base_url"), f"allowlist[{name}].base_url"
-        ),
+        base_url=_config_url(raw.get("base_url"), at + "base_url"),
         api=api,
         url_allow=_config_url_allow_deny(
-            raw.get("url_allow"), f"allowlist[{name}].url_allow"
+            raw.get("url_allow"), at + "url_allow"
         ),
         url_deny=_config_url_allow_deny(
-            raw.get("url_deny"),
-            f"allowlist[{name}].url_deny",
-            allow_empty=True
+            raw.get("url_deny"), at + "url_deny", allow_empty=True
         ),
         seeds=tuple(
-            _config_url(u, f"allowlist[{name}].seeds[{i}]")
-            for i, u in enumerate(_list(raw.get("seeds"), name, "seeds"))
+            _config_url(u, f"{at}seeds[{i}]")
+            for i, u in enumerate(_list(raw.get("seeds"), at + "seeds"))
         ),
         language=tuple(
-            _list(raw.get("language"), name, "language", scalar_ok=True)
+            _list(raw.get("language"), at + "language", scalar_ok=True)
         ),
-        links_within=_links_within(raw.get("links_within"), name),
+        links_within=_links_within(
+            raw.get("links_within"), at + "links_within"
+        ),
     )
 
 
@@ -152,12 +151,11 @@ def _allowlist_entry(raw: Mapping[str, Any]) -> AllowlistEntry:
 ELEMENT_ID = re.compile(r"^[A-Za-z][\w-]*$")
 
 
-def _links_within(value: Any, name: str) -> str | None:
+def _links_within(value: Any, where: str) -> str | None:
     """None, or an element id (without "#"); else a config error."""
     if value is None:
         return None
 
-    where = f"allowlist[{name}].links_within"
     if isinstance(value, str) and value.startswith("#"):
         raise ValueError(f"{where}: write the id without '#', got {value!r}")
 
@@ -178,7 +176,7 @@ def _list(value: Any, name: str, key: str, scalar_ok: bool = False) -> list:
         return [value]
 
     if not isinstance(value, list):
-        raise ValueError(f"allowlist[{name}].{key} must be a list")
+        raise ValueError(f"{name} must be a list")
 
     return value
 
