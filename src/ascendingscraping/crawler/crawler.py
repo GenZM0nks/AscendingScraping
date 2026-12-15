@@ -143,7 +143,7 @@ class Crawler:
     def _store(self, resolved: ResolvedPage) -> None:
         self.store.add_page(
             resolved.page,
-            [(link.url.raw, link.anchor_text, link.on_allowlist)
+            [(link.url.raw, link.anchor_text, link.on_allowlist, link.follow)
              for link in resolved.links],
         )
         self.stored.add(resolved.canonical.raw)

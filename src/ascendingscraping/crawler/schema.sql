@@ -21,7 +21,8 @@ CREATE TABLE IF NOT EXISTS links (
     source       TEXT NOT NULL,    -- canonical URL of the linking page
     destination  TEXT NOT NULL,
     anchor_text  TEXT NOT NULL,
-    on_allowlist INTEGER NOT NULL -- For monitoring whether to update allowlist
+    on_allowlist INTEGER NOT NULL, -- For monitoring whether to update allowlist
+    follow       INTEGER NOT NULL  -- 0 if nofollow
 );
 CREATE TABLE IF NOT EXISTS fetches (
     run_id  INTEGER NOT NULL REFERENCES runs(id),

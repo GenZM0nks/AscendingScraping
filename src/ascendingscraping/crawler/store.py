@@ -1,6 +1,6 @@
 """
-Store: the crawl's output, one SQLite file. Write-only for the crawler;
-it never reads anything back, so every run starts fresh.
+Store: the crawl's output, one SQLite file. The crawler only reads it back
+through previous(), for --resume; otherwise every run starts fresh.
 
 Each run gets a row in `runs`. A run that was canceled keeps
 finished_at = NULL; its pages stay, marked by that run_id.
@@ -47,6 +47,26 @@ _INSERT_PAGE_SQL = (
 )
 
 
+@dataclass(frozen=True)
+class Previous:
+    """What earlier runs left: URLs of stored pages, and unvisited links."""
+    done: frozenset[str]
+    pending: tuple[str, ...]  # in the order first found
+
+
+# Every URL a stored page was known by.
+_DONE_SQL = (
+    "SELECT url FROM pages UNION SELECT final_url FROM pages "
+    "UNION SELECT canonical FROM pages"
+)
+
+_PENDING_SQL = (
+    "SELECT destination FROM links WHERE on_allowlist = 1 AND follow = 1 "
+    f"AND destination NOT IN ({_DONE_SQL}) "
+    "GROUP BY destination ORDER BY MIN(rowid)"
+)
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
@@ -56,6 +76,11 @@ class Store:
         self.connection = sqlite3.connect(str(path))
         self.connection.executescript(SCHEMA)
         self.run_id: int | None = None
+
+    def previous(self) -> Previous:
+        done = frozenset(r[0] for r in self.connection.execute(_DONE_SQL))
+        pending = tuple(r[0] for r in self.connection.execute(_PENDING_SQL))
+        return Previous(done, pending)
 
     def start_run(self) -> int:
         with self.connection:
@@ -73,10 +98,12 @@ class Store:
                 (_now(), self.run_id),
             )
 
-    def add_page(self, page: Page, links: list[tuple[str, str, bool]]) -> None:
+    def add_page(
+        self, page: Page, links: list[tuple[str, str, bool, bool]]
+    ) -> None:
         """
         Store one page and its links in one transaction. `links` are
-        (destination, anchor_text, on_allowlist).
+        (destination, anchor_text, on_allowlist, follow).
         """
         if self.run_id is None:
             raise RuntimeError("add_page before start_run")
@@ -89,9 +116,11 @@ class Store:
             self.connection.execute(_INSERT_PAGE_SQL, row)
 
             self.connection.executemany(
-                "INSERT INTO links VALUES (?, ?, ?, ?, ?)",
-                [(self.run_id, page.canonical, destination, text, int(on))
-                 for destination, text, on in links],
+                "INSERT INTO links (run_id, source, destination, anchor_text,"
+                " on_allowlist, follow) VALUES (?, ?, ?, ?, ?, ?)",
+                [(self.run_id, page.canonical, destination, text, int(on),
+                  int(follow))
+                 for destination, text, on, follow in links],
             )
 
             self._log(page.url, "stored", None)

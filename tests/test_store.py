@@ -1,4 +1,4 @@
-"""Store.add_page output."""
+"""Store.add_page output, and Store.previous reading it back."""
 
 import zlib
 from dataclasses import replace
@@ -27,7 +27,7 @@ def store(tmp_path):
 
 
 def test_add_page_stores_row_and_links(store):
-    store.add_page(PAGE, [("https://x.example/", "x", False)])
+    store.add_page(PAGE, [("https://x.example/", "x", False, True)])
 
     row = store.connection.execute(
         "SELECT run_id, url, domain, status, language, html FROM pages"
@@ -35,8 +35,8 @@ def test_add_page_stores_row_and_links(store):
     assert row[:5] == (store.run_id, PAGE.url, "w", 200, "da")
     assert zlib.decompress(row[5]).decode("utf-8") == PAGE.html
     assert store.connection.execute(
-        "SELECT source, destination, on_allowlist FROM links"
-    ).fetchall() == [(PAGE.canonical, "https://x.example/", 0)]
+        "SELECT source, destination, on_allowlist, follow FROM links"
+    ).fetchall() == [(PAGE.canonical, "https://x.example/", 0, 1)]
 
 
 def test_optional_fields_may_be_none(store):
@@ -51,3 +51,33 @@ def test_add_page_before_start_run_fails(tmp_path):
     with Store(tmp_path / "out.db") as s:
         with pytest.raises(RuntimeError, match="start_run"):
             s.add_page(PAGE, [])
+
+
+def test_previous_of_empty_db(store):
+    assert store.previous().done == frozenset()
+    assert store.previous().pending == ()
+
+
+def test_previous_done_has_every_url_of_a_page(store):
+    store.add_page(replace(PAGE, url="https://w.example/wiki/a",
+                           final_url="https://w.example/wiki/A_"), [])
+
+    assert store.previous().done == {
+        "https://w.example/wiki/a",
+        "https://w.example/wiki/A_",
+        PAGE.canonical,
+    }
+
+
+def test_previous_pending_is_unvisited_followable_allowlisted_links(store):
+    w = "https://w.example/wiki/"
+    store.add_page(PAGE, [
+        (w + "B", "b", True, True),
+        ("https://x.example/", "off allowlist", False, True),
+        (w + "C", "nofollow", True, False),
+        (w + "A", "already stored", True, True),
+        (w + "D", "d", True, True),
+        (w + "B", "b again", True, True),
+    ])
+
+    assert store.previous().pending == (w + "B", w + "D")
