@@ -28,7 +28,7 @@ allowlist:
   - name: da.wikipedia
     base_url: https://da.wikipedia.org
     url_allow: ['^https://da\.wikipedia\.org/wiki/'] # A regex, \ is an escape character, ^ means match beginning.
-    url_deny:
+    url_deny: &danish_mediawiki_deny # &name labels this list; *name below reuses it.
       - '(?i)/wiki/(Speciel|Special|Diskussion|Bruger|Brugerdiskussion|Fil|Hjælp|Skabelon|MediaWiki|Modul|Wikipedia|Wiktionary):'
       - '(?i)/wiki/[^/:]*diskussion:'
       - '[?&](action|oldid|diff|curid|printable)='
@@ -43,7 +43,7 @@ allowlist:
   - name: en.wikipedia
     base_url: https://en.wikipedia.org
     url_allow: ['^https://en\.wikipedia\.org/wiki/']
-    url_deny:
+    url_deny: &english_mediawiki_deny
       - '(?i)/wiki/(Special|Talk|User|File|Help|Template|MediaWiki|Module|Wikipedia|Wiktionary|Draft):'
       - '(?i)/wiki/[^/:]*_talk:'
       - '[?&](action|oldid|diff|curid|printable)='
@@ -58,10 +58,7 @@ allowlist:
   - name: da.wiktionary
     base_url: https://da.wiktionary.org
     url_allow: ['^https://da\.wiktionary\.org/wiki/']
-    url_deny:
-      - '(?i)/wiki/(Speciel|Special|Diskussion|Bruger|Brugerdiskussion|Fil|Hjælp|Skabelon|MediaWiki|Modul|Wikipedia|Wiktionary):'
-      - '(?i)/wiki/[^/:]*diskussion:'
-      - '[?&](action|oldid|diff|curid|printable)='
+    url_deny: *danish_mediawiki_deny
     language: da
     links_within: mw-content-text
     api: 
@@ -72,10 +69,7 @@ allowlist:
   - name: en.wiktionary
     base_url: https://en.wiktionary.org
     url_allow: ['^https://en\.wiktionary\.org/wiki/']
-    url_deny:
-      - '(?i)/wiki/(Special|Talk|User|File|Help|Template|MediaWiki|Module|Wikipedia|Wiktionary|Draft):'
-      - '(?i)/wiki/[^/:]*_talk:'
-      - '[?&](action|oldid|diff|curid|printable)='
+    url_deny: *english_mediawiki_deny
     language: en
     links_within: mw-content-text
     api: 
