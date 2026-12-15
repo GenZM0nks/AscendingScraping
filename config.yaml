@@ -29,8 +29,8 @@ allowlist:
     base_url: https://da.wikipedia.org
     url_allow: ['^https://da\.wikipedia\.org/wiki/'] # A regex, \ is an escape character, ^ means match beginning.
     url_deny:
-      - '/wiki/(Speciel|Special|Diskussion|Bruger|Brugerdiskussion|Fil|Hjælp|Skabelon|MediaWiki|Modul|Wikipedia|Wiktionary):'
-      - '/wiki/[^/:]*diskussion:'
+      - '(?i)/wiki/(Speciel|Special|Diskussion|Bruger|Brugerdiskussion|Fil|Hjælp|Skabelon|MediaWiki|Modul|Wikipedia|Wiktionary):'
+      - '(?i)/wiki/[^/:]*diskussion:'
       - '[?&](action|oldid|diff|curid|printable)='
     language: da
     links_within: mw-content-text # We don't care about header or sidebar links.
@@ -44,8 +44,8 @@ allowlist:
     base_url: https://en.wikipedia.org
     url_allow: ['^https://en\.wikipedia\.org/wiki/']
     url_deny:
-      - '/wiki/(Special|Talk|User|File|Help|Template|MediaWiki|Module|Wikipedia|Wiktionary|Draft):'
-      - '/wiki/[^/:]*_talk:'
+      - '(?i)/wiki/(Special|Talk|User|File|Help|Template|MediaWiki|Module|Wikipedia|Wiktionary|Draft):'
+      - '(?i)/wiki/[^/:]*_talk:'
       - '[?&](action|oldid|diff|curid|printable)='
     language: en
     links_within: mw-content-text
@@ -59,8 +59,8 @@ allowlist:
     base_url: https://da.wiktionary.org
     url_allow: ['^https://da\.wiktionary\.org/wiki/']
     url_deny:
-      - '/wiki/(Speciel|Special|Diskussion|Bruger|Brugerdiskussion|Fil|Hjælp|Skabelon|MediaWiki|Modul|Wikipedia|Wiktionary):'
-      - '/wiki/[^/:]*diskussion:'
+      - '(?i)/wiki/(Speciel|Special|Diskussion|Bruger|Brugerdiskussion|Fil|Hjælp|Skabelon|MediaWiki|Modul|Wikipedia|Wiktionary):'
+      - '(?i)/wiki/[^/:]*diskussion:'
       - '[?&](action|oldid|diff|curid|printable)='
     language: da
     links_within: mw-content-text
@@ -73,8 +73,8 @@ allowlist:
     base_url: https://en.wiktionary.org
     url_allow: ['^https://en\.wiktionary\.org/wiki/']
     url_deny:
-      - '/wiki/(Special|Talk|User|File|Help|Template|MediaWiki|Module|Wikipedia|Wiktionary|Draft):'
-      - '/wiki/[^/:]*_talk:'
+      - '(?i)/wiki/(Special|Talk|User|File|Help|Template|MediaWiki|Module|Wikipedia|Wiktionary|Draft):'
+      - '(?i)/wiki/[^/:]*_talk:'
       - '[?&](action|oldid|diff|curid|printable)='
     language: en
     links_within: mw-content-text
