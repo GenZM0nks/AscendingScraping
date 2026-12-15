@@ -207,7 +207,10 @@ def _crawl_configuration(raw: Mapping[str, Any]) -> CrawlConfiguration:
 def _int_at_least_one(
     raw: Mapping[str, Any], key: str, default: int, where: str = ""
 ) -> int:
-    value = int(raw.get(key, default))
+    value = raw.get(key, default)
+    # bool is an int subclass; "5" and 2.7 are refused.
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"{where}{key} must be an int, got {value!r}")
     if value < 1:
         raise ValueError(f"{where}{key} must be >= 1")
     return value
