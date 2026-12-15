@@ -28,6 +28,8 @@ class PolitenessConfiguration:
     max_retries: int = 3
     max_redirects: int = 3
     max_retry_delay_seconds: float = 120.0
+    max_response_bytes: int = 10_000_000  # decoded body size
+    max_response_seconds: float = 60.0  # to receive a whole body
 
 
 @dataclass(frozen=True)

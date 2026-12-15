@@ -14,10 +14,12 @@ politeness:
   max_retries: 3                # on 429/5xx and network errors
   max_redirects: 3              # redirects followed per request before giving up
   max_retry_delay_seconds: 120  # a Retry-After above this makes the request fail
+  max_response_bytes: 10000000  # a body larger than this (unzipped) makes the request fail
+  max_response_seconds: 60      # so does a body taking longer than this to arrive
 
 crawl:
   db_path: crawl.sqlite3        # SQLite output to store information crawled
-  seed_query_limit: 5           # search results used per query and allowlist entry
+  seed_query_limit: 10          # search results used per query and allowlist entry
   seed_queries:                 # language -> queries, sent to every entry serving that language
     da: ["DevOps"]
     en: ["DevOps"]

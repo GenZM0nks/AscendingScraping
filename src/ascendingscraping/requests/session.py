@@ -24,6 +24,7 @@ import httpx
 from ascendingscraping.scraping_agents import ApiAgent, make_agent
 from ascendingscraping.config.config import Configuration
 from ascendingscraping.domain.domain import Disallowed, Domain
+from ascendingscraping.requests.limits import limit_body
 from ascendingscraping.requests.polite_requester import PoliteRequester
 from ascendingscraping.requests.robots import RobotsFetcher
 from ascendingscraping.domain.url import URL
@@ -38,10 +39,16 @@ class Session:
                  ):
         self.configuration = config
 
+        politeness = self.configuration.politeness
         self.client = httpx.Client(
             headers={"User-Agent": config.user_agent},
-            timeout=self.configuration.politeness.timeout_seconds,
+            timeout=politeness.timeout_seconds,
             transport=transport,
+            event_hooks={"response": [limit_body(
+                politeness.max_response_bytes,
+                politeness.max_response_seconds,
+                clock,
+            )]},
         )
 
         # One instance on purpose, shared by RobotsFetcher and every Domain:
