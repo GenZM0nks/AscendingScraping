@@ -195,15 +195,22 @@ def _crawl_configuration(raw: Mapping[str, Any]) -> CrawlConfiguration:
             "crawl.seed_queries must map a language to a list of queries"
         )
 
-    limit = int(raw.get("seed_query_limit", defaults.seed_query_limit))
-    if limit < 1:
-        raise ValueError("crawl.seed_query_limit must be >= 1")
-
     return CrawlConfiguration(
         db_path=Path(raw.get("db_path") or defaults.db_path),
         seed_queries={str(k): tuple(v) for k, v in queries.items()},
-        seed_query_limit=limit,
+        seed_query_limit=_int_at_least_one(
+            raw, "seed_query_limit", defaults.seed_query_limit, "crawl."
+        ),
     )
+
+
+def _int_at_least_one(
+    raw: Mapping[str, Any], key: str, default: int, where: str = ""
+) -> int:
+    value = int(raw.get(key, default))
+    if value < 1:
+        raise ValueError(f"{where}{key} must be >= 1")
+    return value
 
 
 def load_config(path: str | Path | None = None) -> Configuration:
@@ -214,20 +221,12 @@ def load_config(path: str | Path | None = None) -> Configuration:
     if not user_agent:
         raise ValueError("user_agent is required")
 
-    max_pages = int(raw.get("max_pages", 50))
-    if max_pages < 1:
-        raise ValueError("max_pages must be >= 1")
-
-    max_failed_pages = int(raw.get("max_failed_pages", 10))
-    if max_failed_pages < 1:
-        raise ValueError("max_failed_pages must be >= 1")
-
     entries = [_allowlist_entry(e) for e in raw.get("allowlist") or []]
 
     return Configuration(
         user_agent=user_agent,
-        max_pages=max_pages,
-        max_failed_pages=max_failed_pages,
+        max_pages=_int_at_least_one(raw, "max_pages", 50),
+        max_failed_pages=_int_at_least_one(raw, "max_failed_pages", 10),
         politeness=_enforce_minimum_politeness_config(
             raw.get("politeness") or {}),
         allowlist=Allowlist(entries),
