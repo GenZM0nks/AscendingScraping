@@ -96,7 +96,11 @@ def test_send_returns_transport_error_after_exhausting_retries(
 
     with pytest.raises(
         httpx.TransportError,
-        match="No OK after"
+        match=(
+            "unreachable: exhausted "
+            f"{requester.polite_configuration.max_retries}"
+            " retries"
+        )
     ):
         requester.send(client, URL("https://example.com/path"))
 
