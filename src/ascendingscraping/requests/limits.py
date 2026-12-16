@@ -47,6 +47,9 @@ def limit_body(
                 f"{response.request.url}: stacked Content-Encoding {encodings}"
             )
 
+        # Checked between reads, so it can fire up to one read timeout late.
+        # Hooks run once headers are in: slow headers are bounded only by
+        # the read timeout per read, as sync httpx has no total timeout.
         deadline = clock() + max_seconds
         chunks: list[bytes] = []
         size = 0
