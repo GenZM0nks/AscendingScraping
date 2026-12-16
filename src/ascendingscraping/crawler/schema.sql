@@ -19,10 +19,17 @@ CREATE TABLE IF NOT EXISTS pages (
 CREATE TABLE IF NOT EXISTS links (
     run_id       INTEGER NOT NULL REFERENCES runs(id),
     source       TEXT NOT NULL,    -- canonical URL of the linking page
+                                   -- (stored, or noindex)
     destination  TEXT NOT NULL,
     anchor_text  TEXT NOT NULL,
     on_allowlist INTEGER NOT NULL, -- For monitoring whether to update allowlist
     follow       INTEGER NOT NULL  -- 0 if nofollow
+);
+CREATE TABLE IF NOT EXISTS visited (  -- every URL we got a page from
+    run_id    INTEGER NOT NULL REFERENCES runs(id),
+    url       TEXT NOT NULL,     -- as requested
+    final_url TEXT NOT NULL,     -- after redirects
+    at        TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS fetches (
     run_id  INTEGER NOT NULL REFERENCES runs(id),

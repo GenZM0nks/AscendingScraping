@@ -7,8 +7,8 @@ The crawl ends when no URLs are left. Once a domain raises
 PageBudgetExceeded it is retired, and its queued URLs are skipped without
 another request.
 
-Given what earlier runs left (Store.previous), a run skips their stored
-pages and queues their unvisited links after the seeds.
+Given what earlier runs left (Store.previous), a run skips the URLs they got
+a page from and queues their unvisited links after the seeds.
 """
 
 from __future__ import annotations
@@ -57,8 +57,11 @@ class Crawler:
         self.allowlist = session.configuration.allowlist
         self.frontier = Frontier()
         self.retired: set[str] = set()  # names of out-of-budget domains
-        # Every URL a stored page was known by: requested, final, canonical
-        self.stored: set[str] = set()
+        # URLs we got a page from (requested and final): never requested again
+        self.done: set[str] = set()
+        # Canonicals of stored pages: a page declaring one is a duplicate.
+        # Only a claim, so a canonical isn't done until we fetch it.
+        self.canonicals: set[str] = set()
         self.stats = CrawlStats()
 
     def run(
@@ -69,7 +72,8 @@ class Crawler:
             for raw in previous.done:
                 url = URL(raw)
                 self.frontier.mark_seen(url)
-                self.stored.add(url.raw)
+                self.done.add(url.raw)
+            self.canonicals.update(previous.canonicals)
 
         for seed in seeds:
             self.enqueue(seed)
@@ -104,8 +108,8 @@ class Crawler:
             self.stats.unvisited += 1
             return
 
-        if url.raw in self.stored:
-            return self._skip(url, "already stored")
+        if url.raw in self.done:
+            return self._skip(url, "already fetched")
 
         try:
             response = domain.get(url)
@@ -133,21 +137,27 @@ class Crawler:
     ) -> None:
         final = canonical(str(response.url)) or url
         self.frontier.mark_seen(final)
+        self.done.update((url.raw, final.raw))
 
         content_type = response.headers.get("Content-Type", "")
         if not content_type.lower().startswith(HTML_TYPES):
+            self.store.add_visited(url.raw, final.raw)
             return self._skip(url, f"not HTML: {content_type!r}")
 
         resolved = resolve_page(
             url, final, response, domain.entry, self.allowlist
         )
         canon = resolved.canonical
-        self.frontier.mark_seen(canon)
 
-        if canon.raw in self.stored:
+        if canon.raw in self.canonicals:
+            self.store.add_visited(url.raw, final.raw)
             return self._skip(url, f"duplicate of {canon}")
 
         if resolved.noindex:
+            # Not stored, but its links are, so resume can still follow them
+            self.store.add_visited(
+                url.raw, final.raw, canon.raw, _link_rows(resolved)
+            )
             self._skip(url, "noindex")
         else:
             self._store(resolved)
@@ -157,12 +167,14 @@ class Crawler:
                 self.enqueue(link.url)
 
     def _store(self, resolved: ResolvedPage) -> None:
-        self.store.add_page(
-            resolved.page,
-            [(link.url.raw, link.anchor_text, link.on_allowlist, link.follow)
-             for link in resolved.links],
-        )
-        page = resolved.page
-        self.stored.update((page.url, page.final_url, page.canonical))
+        self.store.add_page(resolved.page, _link_rows(resolved))
+        self.canonicals.add(resolved.page.canonical)
         self.stats.stored += 1
         log.info("stored %s (%s)", resolved.canonical, resolved.page.language)
+
+
+def _link_rows(
+    resolved: ResolvedPage,
+) -> list[tuple[str, str, bool, bool]]:
+    return [(link.url.raw, link.anchor_text, link.on_allowlist, link.follow)
+            for link in resolved.links]

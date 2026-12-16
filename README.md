@@ -14,12 +14,13 @@ A domain stops when its `max_pages` / `max_failed_pages` budget is used up.
 An interrupted run stays in the database with `runs.finished_at` empty.
 
 Each run starts fresh, unless given `--resume`. Then it reads every earlier run in the database, interrupted ones included:
-- Pages already stored are not fetched again.
-- New seeds are queued first, then the links earlier runs found but never fetched, so the crawl picks up where it stopped. Failed and skipped URLs are tried again.
+- URLs earlier runs got a page from (`visited`) are not fetched again. A canonical URL a page only declared still is, once.
+- New seeds are queued first, then the links earlier runs found but never fetched, so the crawl picks up where it stopped. Failed URLs, and URLs skipped before a request, are tried again.
 - `max_pages` still counts per run, so each run gets a fresh budget for new pages.
 
 Output (SQLite):
 - `pages`: one row per stored page. `html` is zlib-compressed UTF-8, and `language` is taken from `<html lang>`, then a URL locale, then the entry's `language`.
 Only links inside the element whose id is the entry's `links_within` (e.g. `mw-content-text`) are followed and recorded, so navigation and sidebars don't use up the budget. If that entry is missing, we fall back to pulling all links (including nav links and header links).
-- `links`: every out-link of a stored page. `on_allowlist = 0` means the link was recorded but not crawled, and so does `follow = 0` (nofollow).
+- `links`: every out-link of a stored or noindex page. `on_allowlist = 0` means the link was recorded but not crawled, and so does `follow = 0` (nofollow).
+- `visited`: every URL we got a page from, as requested and after redirects, stored or not (noindex, duplicate, not HTML).
 - `fetches`: what happened to each URL (stored / failed / skipped, with the reason).

@@ -49,16 +49,17 @@ _INSERT_PAGE_SQL = (
 
 @dataclass(frozen=True)
 class Previous:
-    """What earlier runs left: URLs of stored pages, and unvisited links."""
+    """What earlier runs left: URLs they got a page from, canonicals of the
+    pages they stored, and unvisited links."""
     done: frozenset[str]
+    canonicals: frozenset[str]
     pending: tuple[str, ...]  # in the order first found
 
 
-# Every URL a stored page was known by.
-_DONE_SQL = (
-    "SELECT url FROM pages UNION SELECT final_url FROM pages "
-    "UNION SELECT canonical FROM pages"
-)
+# URLs we got a page from, as requested and after redirects.
+_DONE_SQL = "SELECT url FROM visited UNION SELECT final_url FROM visited"
+
+_CANONICALS_SQL = "SELECT DISTINCT canonical FROM pages"
 
 _PENDING_SQL = (
     "SELECT destination FROM links WHERE follow = 1 "
@@ -78,9 +79,14 @@ class Store:
         self.run_id: int | None = None
 
     def previous(self) -> Previous:
-        done = frozenset(r[0] for r in self.connection.execute(_DONE_SQL))
-        pending = tuple(r[0] for r in self.connection.execute(_PENDING_SQL))
-        return Previous(done, pending)
+        def column(sql: str) -> list[str]:
+            return [r[0] for r in self.connection.execute(sql)]
+
+        return Previous(
+            done=frozenset(column(_DONE_SQL)),
+            canonicals=frozenset(column(_CANONICALS_SQL)),
+            pending=tuple(column(_PENDING_SQL)),
+        )
 
     def start_run(self) -> int:
         with self.connection:
@@ -114,16 +120,41 @@ class Store:
 
         with self.connection:
             self.connection.execute(_INSERT_PAGE_SQL, row)
-
-            self.connection.executemany(
-                "INSERT INTO links (run_id, source, destination, anchor_text,"
-                " on_allowlist, follow) VALUES (?, ?, ?, ?, ?, ?)",
-                [(self.run_id, page.canonical, destination, text, int(on),
-                  int(follow))
-                 for destination, text, on, follow in links],
-            )
-
+            self._insert_links(page.canonical, links)
+            self._insert_visited(page.url, page.final_url)
             self._log(page.url, "stored", None)
+
+    def add_visited(
+        self,
+        url: str,
+        final_url: str,
+        source: str | None = None,
+        links: list[tuple[str, str, bool, bool]] = (),
+    ) -> None:
+        """
+        Record a page we got but didn't store (noindex, duplicate, not
+        HTML), and the links found on it, from `source`, in one transaction.
+        """
+        with self.connection:
+            if links:
+                self._insert_links(source, links)
+            self._insert_visited(url, final_url)
+
+    def _insert_links(
+        self, source: str, links: list[tuple[str, str, bool, bool]]
+    ) -> None:
+        self.connection.executemany(
+            "INSERT INTO links (run_id, source, destination, anchor_text,"
+            " on_allowlist, follow) VALUES (?, ?, ?, ?, ?, ?)",
+            [(self.run_id, source, destination, text, int(on), int(follow))
+             for destination, text, on, follow in links],
+        )
+
+    def _insert_visited(self, url: str, final_url: str) -> None:
+        self.connection.execute(
+            "INSERT INTO visited VALUES (?, ?, ?, ?)",
+            (self.run_id, url, final_url, _now()),
+        )
 
     def log(self, url: str, outcome: str, detail: str | None = None) -> None:
         with self.connection:
