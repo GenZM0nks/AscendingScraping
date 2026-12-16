@@ -210,11 +210,17 @@ def _list(value: Any, name: str, scalar_ok: bool = False) -> list:
     if value is None:
         return []
 
-    if scalar_ok and isinstance(value, str):
-        return [value]
+    if scalar_ok and not isinstance(value, list):
+        value = [value]
 
     if not isinstance(value, list):
         raise ValueError(f"{name} must be a list")
+
+    for i, item in enumerate(value):
+        if not isinstance(item, str) or not item:
+            raise ValueError(
+                f"{name}[{i}] must be a non-empty string, got {item!r}; "
+            )
 
     return value
 
