@@ -36,7 +36,7 @@ def test_add_page_stores_row_and_links(store):
     assert zlib.decompress(row[5]).decode("utf-8") == PAGE.html
     assert store.connection.execute(
         "SELECT source, destination, on_allowlist, follow FROM links"
-    ).fetchall() == [(PAGE.canonical, "https://x.example/", 0, 1)]
+    ).fetchall() == [(PAGE.final_url, "https://x.example/", 0, 1)]
 
 
 def test_optional_fields_may_be_none(store):

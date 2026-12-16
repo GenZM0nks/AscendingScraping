@@ -18,8 +18,9 @@ CREATE TABLE IF NOT EXISTS pages (
 );
 CREATE TABLE IF NOT EXISTS links (
     run_id       INTEGER NOT NULL REFERENCES runs(id),
-    source       TEXT NOT NULL,    -- canonical URL of the linking page
-                                   -- (stored, or noindex)
+    source       TEXT NOT NULL,    -- final URL of the linking page
+                                   -- (stored, or noindex), not its claimed
+                                   -- canonical
     destination  TEXT NOT NULL,
     anchor_text  TEXT NOT NULL,
     on_allowlist INTEGER NOT NULL, -- For monitoring whether to update allowlist

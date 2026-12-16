@@ -155,7 +155,7 @@ class Store:
 
         with self.connection:
             self.connection.execute(_INSERT_PAGE_SQL, row)
-            self._insert_links(page.canonical, links)
+            self._insert_links(page.final_url, links)
             self._insert_visited(page.url, page.final_url, page.canonical)
             self._log(page.url, "stored", None)
 
@@ -172,7 +172,7 @@ class Store:
         """
         with self.connection:
             if links:
-                self._insert_links(canonical, links)
+                self._insert_links(final_url, links)
             self._insert_visited(url, final_url, canonical)
 
     def _insert_links(
