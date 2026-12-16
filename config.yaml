@@ -24,6 +24,9 @@ crawl:
     da: ["DevOps"]
     en: ["DevOps"]
 
+# Pages are decoded with the Content-Type header's charset, or as UTF-8 if it
+# has none; <meta charset> is ignored. A source serving another encoding
+# (e.g. Latin-1) without saying so in the header gets � stored for æ/ø/å.
 allowlist:
   - name: da.wikipedia
     base_url: https://da.wikipedia.org
