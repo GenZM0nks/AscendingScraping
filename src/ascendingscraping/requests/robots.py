@@ -24,7 +24,7 @@ def _round_up_crawl_delay(header: str) -> str:
         return header
 
     try:
-        return f"{key}: {math.ceil(float(value))}"
+        return f"{key}: {math.ceil(float(value.partition('#')[0]))}"
     except (ValueError, OverflowError):  # garbage, nan, inf
         return header
 
