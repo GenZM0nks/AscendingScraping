@@ -46,7 +46,8 @@ class PageBudgetExceeded(Exception):
 class RedirectNotFollowed(Exception):
     """
     The caller's `follow` rule declined a redirect target, so it was not
-    requested. Nothing failed: counts against neither budget.
+    requested. The source request was sent, so it counts against
+    max_failed_pages.
     """
 
     def __init__(self, target: URL):
@@ -142,8 +143,6 @@ class Domain:
                 admit_redirect=admit_redirect,
             )
 
-        except RedirectNotFollowed:
-            raise  # the caller's choice, not a failure
         except Exception:
             self.pages_failed += 1
             raise
