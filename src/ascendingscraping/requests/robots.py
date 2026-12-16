@@ -60,13 +60,14 @@ class RobotsFetcher:
     def _fetch(self, origin: str) -> RobotFileParser:
         robots_url = URL(origin + "/robots.txt")
 
-        def same_host_only(target: URL) -> None:
-            if target.host != robots_url.host:
-                raise Disallowed(f"{robots_url} redirects off-host: {target}")
+        def same_robots_only(target: URL) -> None:
+            if (target.origin != robots_url.origin
+                    or target.path != robots_url.path):
+                raise Disallowed(f"{robots_url} redirects away: {target}")
 
         try:
             response = self.politeness.send_following_redirects(
-                self.client, robots_url, admit_redirect=same_host_only
+                self.client, robots_url, admit_redirect=same_robots_only
             )
 
         # DelayTooLarge: the server's Retry-After exceeded
