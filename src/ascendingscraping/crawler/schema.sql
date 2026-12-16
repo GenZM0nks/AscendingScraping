@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS visited (  -- every URL we got a page from
     run_id    INTEGER NOT NULL REFERENCES runs(id),
     url       TEXT NOT NULL,     -- as requested
     final_url TEXT NOT NULL,     -- after redirects
+    canonical TEXT,              -- the canonical the page declared, if HTML
     at        TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS fetches (

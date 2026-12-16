@@ -169,6 +169,9 @@ class Crawler:
             self.store.add_visited(url.raw, final.raw)
             return self._skip(url, f"duplicate of {canon}")
 
+        if canon != final:
+            self.enqueue(canon)  # fetch it, so it can be proven
+
         if resolved.noindex:
             # Not stored, but its links are, so resume can still follow them
             self.store.add_visited(
