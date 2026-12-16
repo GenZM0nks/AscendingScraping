@@ -34,12 +34,24 @@ from ascendingscraping.requests.robots import RobotsFetcher
 from ascendingscraping.domain.url import URL
 
 __all__ = [
-    "Disallowed", "Domain", "FailedPageBudgetExceeded", "PageBudgetExceeded"
+    "Disallowed", "Domain", "FailedPageBudgetExceeded", "PageBudgetExceeded",
+    "RedirectNotFollowed",
 ]
 
 
 class PageBudgetExceeded(Exception):
     """max_pages pages have already been fetched from this domain."""
+
+
+class RedirectNotFollowed(Exception):
+    """
+    The caller's `follow` rule declined a redirect target, so it was not
+    requested. Nothing failed: counts against neither budget.
+    """
+
+    def __init__(self, target: URL):
+        super().__init__(f"redirect to {target} not followed")
+        self.target = target
 
 
 class FailedPageBudgetExceeded(PageBudgetExceeded):
@@ -75,14 +87,27 @@ class Domain:
     def name(self) -> str:
         return self.entry.name
 
-    def get(self, url: str | URL) -> httpx.Response:
-        """Fetch a page. A redirect chain counts as one page."""
+    def get(
+        self,
+        url: str | URL,
+        follow: Callable[[URL], bool] | None = None,
+    ) -> httpx.Response:
+        """
+        Fetch a page. A redirect chain counts as one page.
+
+        `follow` lets the caller decline a redirect target that passed our
+        own checks (e.g. a page it already has): RedirectNotFollowed.
+        """
         _url = url if isinstance(url, URL) else URL(url)
         self._check_page(_url)
         self._check_budgets()
-        response = self._send(
-            _url, self._check_robots(_url), self._admit_redirect
+
+        admit = (
+            self._admit_redirect if follow is None
+            else self._admit_redirect_if(follow)
         )
+
+        response = self._send(_url, self._check_robots(_url), admit)
         self.pages_fetched += 1
         return response
 
@@ -116,6 +141,9 @@ class Domain:
                 crawl_delay=crawl_delay,
                 admit_redirect=admit_redirect,
             )
+
+        except RedirectNotFollowed:
+            raise  # the caller's choice, not a failure
         except Exception:
             self.pages_failed += 1
             raise
@@ -149,6 +177,17 @@ class Domain:
     def _admit_redirect(self, url: URL) -> float | None:
         self._check_page(url)
         return self._check_robots(url)
+
+    def _admit_redirect_if(
+        self, follow: Callable[[URL], bool]
+    ) -> Callable[[URL], float | None]:
+        def admit(target: URL) -> float | None:
+            crawl_delay = self._admit_redirect(target)  # our checks first
+            if not follow(target):
+                raise RedirectNotFollowed(target)
+            return crawl_delay
+
+        return admit
 
     def _admit_api_redirect(self, url: URL) -> float | None:
         self._check_api(url)

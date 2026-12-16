@@ -23,7 +23,11 @@ from ascendingscraping.crawler.canonical import canonical, crawlable
 from ascendingscraping.crawler.frontier import Frontier
 from ascendingscraping.crawler.resolve import ResolvedPage, resolve_page
 from ascendingscraping.crawler.store import Previous, Store
-from ascendingscraping.domain.domain import Domain, PageBudgetExceeded
+from ascendingscraping.domain.domain import (
+    Domain,
+    PageBudgetExceeded,
+    RedirectNotFollowed,
+)
 from ascendingscraping.domain.url import URL
 
 from ascendingscraping.requests.polite_requester import (
@@ -113,7 +117,14 @@ class Crawler:
             return self._skip(url, "already fetched")
 
         try:
-            response = domain.get(url)
+            response = domain.get(url, follow=self._not_done)
+        except RedirectNotFollowed as error:
+            # We know where it leads, so don't try again
+            target = error.target
+            self.done.add(url.raw)
+            self.store.add_visited(url.raw, target.raw)
+            return self._skip(url, f"redirects to visited {target}")
+
         except PageBudgetExceeded as error:
             self.retired.add(domain.name)
             log.info("%s: retired (%s)", domain.name, error)
@@ -128,6 +139,9 @@ class Crawler:
             return self.store.log(url.raw, "failed", str(error))
 
         self._store_and_follow(url, response, domain)
+
+    def _not_done(self, target: URL) -> bool:
+        return (canonical(target) or target).raw not in self.done
 
     def _skip(self, url: URL, reason: str) -> None:
         self.stats.skipped += 1
