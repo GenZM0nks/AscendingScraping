@@ -65,17 +65,24 @@ def test_get_accepts_string_url_and_sends_request(domain):
     )
 
 
-def test_get_accepts_url_and_adds_params(domain):
-    instance, _, _, _, requester, client, response = domain
-    url = URL("https://example.com/search")
-    expected_url = url.with_params({"q": "test"})
+def _with_api(entry, check_robots=True):
+    entry.api = SimpleNamespace(
+        url=URL("https://example.com/api"), check_robots=check_robots
+    )
+    entry.is_api_endpoint = lambda url: url.path == "/api"
 
-    result = instance.get(url, params={"q": "test"})
+
+def test_call_api_adds_params_to_the_api_endpoint(domain):
+    instance, entry, _, _, requester, client, response = domain
+    _with_api(entry)
+
+    result = instance.call_api({"q": "test"})
 
     assert result is response
+    assert instance.pages_fetched == 0  # API calls are not pages
     requester.send_following_redirects.assert_called_once_with(
-        client, expected_url, crawl_delay=2.5,
-        admit_redirect=instance._admit_redirect,
+        client, URL("https://example.com/api").with_params({"q": "test"}),
+        crawl_delay=2.5, admit_redirect=instance._admit_api_redirect,
     )
 
 
@@ -105,19 +112,19 @@ def test_get_rejects_url_disallowed_by_robots(domain):
     requester.send_following_redirects.assert_not_called()
 
 
-def test_get_skips_robots_checks_when_disabled(domain):
-    instance, _, _, robots, requester, client, response = domain
-    url = URL("https://example.com/page")
+def test_call_api_skips_robots_checks_when_disabled(domain):
+    instance, entry, _, robots, requester, client, response = domain
+    _with_api(entry, check_robots=False)
 
-    result = instance.get(url, check_robots=False)
+    result = instance.call_api({})
 
     assert result is response
-    assert instance.pages_fetched == 1
+    assert instance.pages_fetched == 0
     robots.allowed.assert_not_called()
     robots.crawl_delay.assert_not_called()
     requester.send_following_redirects.assert_called_once_with(
-        client, url, crawl_delay=None,
-        admit_redirect=instance._admit_redirect,
+        client, URL("https://example.com/api"), crawl_delay=None,
+        admit_redirect=instance._admit_api_redirect,
     )
 
 
@@ -219,9 +226,10 @@ def test_admit_redirect_rejects_target_off_the_allowlist(domain):
     robots.allowed.assert_not_called()
 
 
-def test_admit_redirect_checks_robots_even_when_get_skips_them(domain):
-    instance, _, _, robots, *_ = domain
-    instance.get(URL("https://example.com/api"), check_robots=False)
+def test_admit_redirect_checks_robots_even_when_api_call_skips_them(domain):
+    instance, entry, _, robots, *_ = domain
+    _with_api(entry, check_robots=False)
+    instance.call_api({})
     robots.allowed.return_value = False
 
     with pytest.raises(Disallowed, match="disallowed by robots.txt"):

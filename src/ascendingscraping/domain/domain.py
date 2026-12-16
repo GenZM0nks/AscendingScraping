@@ -1,19 +1,27 @@
 """Domain: the one gate every request goes through.
 
-A request to a URL is sent only if
-  1. the URL belongs to this domain on the Allowlist (its API endpoint
-     only for API calls, never for a page or a page's redirect),
+Two kinds of request, chosen by the caller, never guessed from the URL:
+  - get(url): a page. Never the entry's API endpoint; url_deny applies;
+    a success counts against max_pages.
+  - call_api(params): the entry's own API endpoint, and only that (also
+    after redirects). Never counts against max_pages.
+
+A request is sent only if
+  1. the URL belongs to this domain on the Allowlist,
   2. the domain's max_pages and max_failed_pages budgets are not used up,
-  3. robots.txt allows it (unless the config has check_robots=False),
+  3. robots.txt allows it (an API call may skip this: api.check_robots),
 It is sent through PoliteRequester (spacing + retries + redirects). Each
 redirect target must pass 1 and 3 again (see _admit_redirect).
 
-max_pages counts pages fetched (status 200). max_failed_pages counts pages
-that were sent but did not end in a 200 (error status, network failure,
-refused redirect, ...), so a crawl full of dead links still stops.
+max_pages counts pages fetched (status 200). max_failed_pages counts
+requests of either kind that were sent but did not end in a 200 (error
+status, network failure, refused redirect, ...), so a crawl full of dead
+links still stops.
 """
 
 from __future__ import annotations
+
+from collections.abc import Callable
 
 import httpx
 
@@ -67,36 +75,46 @@ class Domain:
     def name(self) -> str:
         return self.entry.name
 
-    def get(
-            self,
-            url: str | URL,
-            params: dict | None = None,
-            check_robots: bool = True,
-            count_page: bool = True,
-    ) -> httpx.Response:
-        """Send `url` through the gate. A redirect chain counts as one page.
-
-        `check_robots=False` exempts only the URL asked for (e.g. a
-        MediaWiki API endpoint), never a redirect target.
-
-        `count_page=False` keeps a success off max_pages (API calls are not
-        pages of content); a failure still counts against max_failed_pages.
-        """
-        _url = (url if isinstance(url, URL) else URL(url)).with_params(params)
-        api_call = self.entry.is_api_endpoint(_url)
-        self._check_allowlist(_url, api_call)
+    def get(self, url: str | URL) -> httpx.Response:
+        """Fetch a page. A redirect chain counts as one page."""
+        _url = url if isinstance(url, URL) else URL(url)
+        self._check_page(_url)
         self._check_budgets()
-        crawl_delay = self._check_robots(_url) if check_robots else None
+        response = self._send(
+            _url, self._check_robots(_url), self._admit_redirect
+        )
+        self.pages_fetched += 1
+        return response
 
+    def call_api(self, params: dict) -> httpx.Response:
+        """
+        Call this entry's API endpoint with `params`. API calls are not
+        pages of content, so a success stays off max_pages; a failure still
+        counts against max_failed_pages. api.check_robots=False exempts
+        only this URL from robots.txt, never a redirect target.
+        """
+        api = self.entry.api
+        if api is None:
+            raise Disallowed(f"{self.name} has no API configured")
+
+        url = api.url.with_params(params)
+        self._check_api(url)
+        self._check_budgets()
+        crawl_delay = self._check_robots(url) if api.check_robots else None
+        return self._send(url, crawl_delay, self._admit_api_redirect)
+
+    def _send(
+        self,
+        url: URL,
+        crawl_delay: float | None,
+        admit_redirect: Callable[[URL], float | None],
+    ) -> httpx.Response:
         try:
             response = self.polite_requester.send_following_redirects(
                 self.client,
-                _url,
+                url,
                 crawl_delay=crawl_delay,
-                admit_redirect=(
-                    self._admit_api_redirect if api_call
-                    else self._admit_redirect
-                ),
+                admit_redirect=admit_redirect,
             )
         except Exception:
             self.pages_failed += 1
@@ -114,8 +132,6 @@ class Domain:
                 response=response,
             )
 
-        if count_page:
-            self.pages_fetched += 1
         return response
 
     def _check_budgets(self) -> None:
@@ -131,20 +147,26 @@ class Domain:
             )
 
     def _admit_redirect(self, url: URL) -> float | None:
-        self._check_allowlist(url, api_call=False)
+        self._check_page(url)
         return self._check_robots(url)
 
     def _admit_api_redirect(self, url: URL) -> float | None:
-        self._check_allowlist(url, api_call=True)
+        self._check_api(url)
         return self._check_robots(url)
 
-    def _check_allowlist(self, url: URL, api_call: bool) -> None:
+    def _check_page(self, url: URL) -> None:
         if self.allowlist.entry_for(url) is not self.entry:
             raise Disallowed(f"{url} is not on the allowlist for {self.name}")
 
-        # permits() grants the API endpoint before url_deny is checked.
-        if not api_call and self.entry.is_api_endpoint(url):
+        # permits() grants the API endpoint before url_deny is checked:
+        # that grant is for call_api only.
+        if self.entry.is_api_endpoint(url):
             raise Disallowed(f"{url} is the API endpoint, not a page")
+
+    def _check_api(self, url: URL) -> None:
+        if (self.allowlist.entry_for(url) is not self.entry
+                or not self.entry.is_api_endpoint(url)):
+            raise Disallowed(f"{url} is not the API endpoint of {self.name}")
 
     def _check_robots(self, url: URL) -> float | None:
         """Raises Disallowed, or returns robots.txt's Crawl-delay."""

@@ -9,7 +9,7 @@ uv run ascendingscraping crawl [--config config.yaml] [--db crawl.sqlite3] [--re
 The crawler starts from each allowlist entry's `seeds` plus the search results for `crawl.seed_queries`.
 Queries are grouped by language, and each one is sent only to the entries serving that language.
 It then fetches pages one at a time through the polite `Session` and follows links the allowlist permits: matched by `url_allow` and not by `url_deny`.
-`url_deny` is enforced for every request (crawler, `Session.get()`, redirect targets), not only by the crawler.
+`url_deny` is enforced for every page request (crawler, `Session.get()`, redirect targets), not only by the crawler. Search API calls are the one exception: an entry's own API endpoint is only reachable through `Domain.call_api()`, only for searches, and never as a page.
 A domain stops when its `max_pages` / `max_failed_pages` budget is used up.
 An interrupted run stays in the database with `runs.finished_at` empty.
 

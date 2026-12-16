@@ -31,12 +31,7 @@ class ApiAgent(ABC):
         self.api: ApiConfiguration = domain.entry.api
 
     def call(self, parameters: dict) -> dict:
-        response = self.domain.get(
-            self.api.url,
-            parameters,
-            check_robots=self.api.check_robots,
-            count_page=False,  # max_pages counts content pages, not API calls
-        )
+        response = self.domain.call_api(parameters)
 
         response.raise_for_status()
         try:

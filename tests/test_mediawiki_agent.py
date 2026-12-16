@@ -23,7 +23,7 @@ def _agent(response: httpx.Response) -> MediaWikiAgent:
             check_robots=False,
         ),
     )
-    domain.get.return_value = response
+    domain.call_api.return_value = response
     return MediaWikiAgent(domain)
 
 
