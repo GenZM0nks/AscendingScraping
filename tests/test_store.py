@@ -69,15 +69,17 @@ def test_previous_done_has_every_url_of_a_page(store):
     }
 
 
-def test_previous_pending_is_unvisited_followable_allowlisted_links(store):
+def test_previous_pending_is_unvisited_followable_links(store):
     w = "https://w.example/wiki/"
     store.add_page(PAGE, [
         (w + "B", "b", True, True),
-        ("https://x.example/", "off allowlist", False, True),
+        ("https://x.example/", "off allowlist then", False, True),
         (w + "C", "nofollow", True, False),
         (w + "A", "already stored", True, True),
         (w + "D", "d", True, True),
         (w + "B", "b again", True, True),
     ])
 
-    assert store.previous().pending == (w + "B", w + "D")
+    assert store.previous().pending == (
+        w + "B", "https://x.example/", w + "D"
+    )

@@ -61,7 +61,7 @@ _DONE_SQL = (
 )
 
 _PENDING_SQL = (
-    "SELECT destination FROM links WHERE on_allowlist = 1 AND follow = 1 "
+    "SELECT destination FROM links WHERE follow = 1 "
     f"AND destination NOT IN ({_DONE_SQL}) "
     "GROUP BY destination ORDER BY MIN(rowid)"
 )
