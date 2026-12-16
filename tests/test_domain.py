@@ -17,7 +17,9 @@ from ascendingscraping.domain.domain import (
 @pytest.fixture
 def domain():
     # Fake AllowlistEntry {name: "example", api: {}}
-    entry = SimpleNamespace(name="example", api={})
+    entry = SimpleNamespace(
+        name="example", api={}, is_api_endpoint=lambda url: False
+    )
 
     allowlist = Mock()
     allowlist.entry_for.return_value = entry
