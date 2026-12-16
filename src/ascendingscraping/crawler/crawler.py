@@ -57,7 +57,8 @@ class Crawler:
         self.allowlist = session.configuration.allowlist
         self.frontier = Frontier()
         self.retired: set[str] = set()  # names of out-of-budget domains
-        self.stored: set[str] = set()  # canonical URLs already stored
+        # Every URL a stored page was known by: requested, final, canonical
+        self.stored: set[str] = set()
         self.stats = CrawlStats()
 
     def run(
@@ -161,6 +162,7 @@ class Crawler:
             [(link.url.raw, link.anchor_text, link.on_allowlist, link.follow)
              for link in resolved.links],
         )
-        self.stored.add(resolved.canonical.raw)
+        page = resolved.page
+        self.stored.update((page.url, page.final_url, page.canonical))
         self.stats.stored += 1
         log.info("stored %s (%s)", resolved.canonical, resolved.page.language)
