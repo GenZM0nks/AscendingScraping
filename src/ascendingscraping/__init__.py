@@ -39,11 +39,17 @@ def _crawl(config_path: Path | None, db_path: Path | None,
            resume: bool) -> int:
     from ascendingscraping.config.config import load_config
     from ascendingscraping.crawler import Crawler, Store, seed_urls
+    from ascendingscraping.crawler.store import DatabaseInUse
     from ascendingscraping.requests.session import Session
 
     config = load_config(config_path)
-    with Session(config) as session, \
-            Store(db_path or config.crawl.db_path) as store:
+    try:
+        store = Store(db_path or config.crawl.db_path)
+    except DatabaseInUse as error:
+        logging.error("%s", error)
+        return 1
+
+    with Session(config) as session, store:
 
         previous = None
         if resume:

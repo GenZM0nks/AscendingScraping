@@ -75,8 +75,29 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+class DatabaseInUse(Exception):
+    """Another Store, so another crawl, holds this database's lock."""
+
+
+def _lock(path: str | Path) -> sqlite3.Connection:
+    """
+    Hold an exclusive transaction lock until
+    the returned connection is closed. Crashes / aborts unlock it.
+    """
+    lock = sqlite3.connect(f"{path}.lock", timeout=0, isolation_level=None)
+    try:
+        lock.execute("BEGIN EXCLUSIVE")
+    except sqlite3.OperationalError as error:
+        lock.close()
+        if "locked" not in str(error):
+            raise
+        raise DatabaseInUse(f"another crawl is using {path}") from None
+    return lock
+
+
 class Store:
     def __init__(self, path: str | Path):
+        self._lock = _lock(path)  # one Store per database: runs never overlap
         self.connection = sqlite3.connect(str(path))
         self.connection.executescript(SCHEMA)
         self.run_id: int | None = None
@@ -171,6 +192,7 @@ class Store:
 
     def close(self) -> None:
         self.connection.close()
+        self._lock.close()  # releases the lock
 
     def __enter__(self) -> Store:
         return self

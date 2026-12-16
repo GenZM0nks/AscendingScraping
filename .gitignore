@@ -231,3 +231,4 @@ __marimo__/
 # Crawler output (crawl.db_path)
 crawl.sqlite3
 crawl.sqlite3-journal
+crawl.sqlite3.lock
