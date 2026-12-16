@@ -20,6 +20,6 @@ Each run starts fresh, unless given `--resume`. Then it reads every earlier run 
 
 Output (SQLite):
 - `pages`: one row per stored page. `html` is zlib-compressed UTF-8, and `language` is taken from `<html lang>`, then a URL locale, then the entry's `language`.
-Only links inside the element whose id is the entry's `links_within` (e.g. `mw-content-text`) are followed and recorded, so navigation and sidebars don't use up the budget.
+Only links inside the element whose id is the entry's `links_within` (e.g. `mw-content-text`) are followed and recorded, so navigation and sidebars don't use up the budget. If that entry is missing, we fall back to pulling all links (including nav links and header links).
 - `links`: every out-link of a stored page. `on_allowlist = 0` means the link was recorded but not crawled, and so does `follow = 0` (nofollow).
 - `fetches`: what happened to each URL (stored / failed / skipped, with the reason).
