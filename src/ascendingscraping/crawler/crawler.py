@@ -152,11 +152,11 @@ class Crawler:
     ) -> None:
         final = canonical(str(response.url)) or url
         self.frontier.mark_seen(final)
-        self.done.update((url.raw, final.raw))
 
         content_type = response.headers.get("Content-Type", "")
         if not content_type.lower().startswith(HTML_TYPES):
             self.store.add_visited(url.raw, final.raw)
+            self.done.update((url.raw, final.raw))
             return self._skip(url, f"not HTML: {content_type!r}")
 
         resolved = resolve_page(
@@ -167,6 +167,7 @@ class Crawler:
 
         if canon.raw in self.canonicals:
             self.store.add_visited(url.raw, final.raw)
+            self.done.update((url.raw, final.raw))
             return self._skip(url, f"duplicate of {canon}")
 
         if canon != final:
@@ -181,6 +182,8 @@ class Crawler:
             self._skip(url, "noindex")
         else:
             self._store(resolved)
+
+        self.done.update((url.raw, final.raw))
 
         for link in resolved.links:
             if link.follow:
