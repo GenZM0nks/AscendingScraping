@@ -62,12 +62,13 @@ def test_previous_done_has_fetched_urls_of_a_page(store):
     store.add_page(replace(PAGE, url="https://w.example/wiki/a",
                            final_url="https://w.example/wiki/A_"), [])
 
-    # The canonical is only the page's claim: grouped, not done
+    # The canonical is only the page's claim: not done, and not proven,
+    # since the page's final URL isn't its canonical
     assert store.previous().done == {
         "https://w.example/wiki/a",
         "https://w.example/wiki/A_",
     }
-    assert store.previous().canonicals == {PAGE.canonical}
+    assert store.previous().canonicals == frozenset()
 
 
 def test_previous_pending_is_unvisited_followable_links(store):

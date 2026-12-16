@@ -59,8 +59,9 @@ class Crawler:
         self.retired: set[str] = set()  # names of out-of-budget domains
         # URLs we got a page from (requested and final): never requested again
         self.done: set[str] = set()
-        # Canonicals of stored pages: a page declaring one is a duplicate.
-        # Only a claim, so a canonical isn't done until we fetch it.
+        # Proven canonicals: stored pages whose final URL is their canonical.
+        # A page declaring one is a duplicate. A claim alone proves nothing,
+        # so the claimed page is still fetched and stored on its own.
         self.canonicals: set[str] = set()
         self.stats = CrawlStats()
 
@@ -147,6 +148,7 @@ class Crawler:
         resolved = resolve_page(
             url, final, response, domain.entry, self.allowlist
         )
+
         canon = resolved.canonical
 
         if canon.raw in self.canonicals:
@@ -158,6 +160,7 @@ class Crawler:
             self.store.add_visited(
                 url.raw, final.raw, canon.raw, _link_rows(resolved)
             )
+
             self._skip(url, "noindex")
         else:
             self._store(resolved)
@@ -167,8 +170,11 @@ class Crawler:
                 self.enqueue(link.url)
 
     def _store(self, resolved: ResolvedPage) -> None:
-        self.store.add_page(resolved.page, _link_rows(resolved))
-        self.canonicals.add(resolved.page.canonical)
+        page = resolved.page
+        self.store.add_page(page, _link_rows(resolved))
+        if page.final_url == page.canonical:
+            self.canonicals.add(page.canonical)
+
         self.stats.stored += 1
         log.info("stored %s (%s)", resolved.canonical, resolved.page.language)
 

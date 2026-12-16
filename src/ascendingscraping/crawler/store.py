@@ -49,8 +49,8 @@ _INSERT_PAGE_SQL = (
 
 @dataclass(frozen=True)
 class Previous:
-    """What earlier runs left: URLs they got a page from, canonicals of the
-    pages they stored, and unvisited links."""
+    """What earlier runs left: URLs they got a page from, proven canonicals
+    of the pages they stored, and unvisited links."""
     done: frozenset[str]
     canonicals: frozenset[str]
     pending: tuple[str, ...]  # in the order first found
@@ -59,7 +59,10 @@ class Previous:
 # URLs we got a page from, as requested and after redirects.
 _DONE_SQL = "SELECT url FROM visited UNION SELECT final_url FROM visited"
 
-_CANONICALS_SQL = "SELECT DISTINCT canonical FROM pages"
+# Proven canonicals: a stored page's final URL is its canonical.
+_CANONICALS_SQL = (
+    "SELECT DISTINCT canonical FROM pages WHERE final_url = canonical"
+)
 
 _PENDING_SQL = (
     "SELECT destination FROM links WHERE follow = 1 "

@@ -14,7 +14,8 @@ A domain stops when its `max_pages` / `max_failed_pages` budget is used up.
 An interrupted run stays in the database with `runs.finished_at` empty.
 
 Each run starts fresh, unless given `--resume`. Then it reads every earlier run in the database, interrupted ones included:
-- URLs earlier runs got a page from (`visited`) are not fetched again. A canonical URL a page only declared still is, once.
+- URLs earlier runs got a page from (`visited`) are not fetched again.
+- A page is skipped as a duplicate only if the canonical URL it declares has itself been fetched and stored (its final URL is that canonical). A canonical a page only claims proves nothing, so that page is still fetched and stored on its own.
 - New seeds are queued first, then the links earlier runs found but never fetched, so the crawl picks up where it stopped. Failed URLs, and URLs skipped before a request, are tried again.
 - `max_pages` still counts per run, so each run gets a fresh budget for new pages.
 
