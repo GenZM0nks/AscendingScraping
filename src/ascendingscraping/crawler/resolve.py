@@ -43,7 +43,8 @@ def resolve_page(
 ) -> ResolvedPage:
     """`url` as requested, `final` after redirects; both belong to `entry`."""
     info = extract_page_info(response.text, content_id=entry.links_within)
-    canon = _canonical_of(info, final, entry, allowlist)
+    base = _base_of(info, final)
+    canon = _canonical_of(info, base, final, entry, allowlist)
 
     return ResolvedPage(
         page=Page(
@@ -58,12 +59,22 @@ def resolve_page(
         ),
         canonical=canon,
         noindex=info.noindex,
-        links=_links(info, final, allowlist),
+        links=_links(info, base, allowlist),
     )
 
 
+def _base_of(info: PageInfo, final: URL) -> URL:
+    if info.base_href:
+        return canonical(info.base_href, base=final) or final
+    return final
+
+
 def _canonical_of(
-    info: PageInfo, final: URL, entry: AllowlistEntry, allowlist: Allowlist
+    info: PageInfo,
+    base: URL,
+    final: URL,
+    entry: AllowlistEntry,
+    allowlist: Allowlist,
 ) -> URL:
     """rel=canonical if it points within the same allowlist entry, else the
     final URL.
@@ -71,7 +82,7 @@ def _canonical_of(
     See https://en.wikipedia.org/wiki/Canonical_link_element
     """
     if info.canonical_href:
-        target = canonical(info.canonical_href, base=final)
+        target = canonical(info.canonical_href, base=base)
         if target and allowlist.entry_for(target) is entry:
             return target
 
@@ -79,12 +90,8 @@ def _canonical_of(
 
 
 def _links(
-    info: PageInfo, final: URL, allowlist: Allowlist
+    info: PageInfo, base: URL, allowlist: Allowlist
 ) -> list[ResolvedLink]:
-    base = final
-    if info.base_href:
-        base = canonical(info.base_href, base=final) or final
-
     links = []
     for link in info.links:
         target = canonical(link.href, base=base)
