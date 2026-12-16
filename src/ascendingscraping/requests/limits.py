@@ -12,8 +12,17 @@ import httpx
 
 
 class ResponseLimitExceeded(httpx.HTTPError):
-    """The body was over max_response_bytes, or took longer than
-    max_response_seconds to arrive. Not a TransportError: never retried."""
+    """
+    The body was over max_response_bytes, took longer than
+    max_response_seconds to arrive.
+    Not a TransportError: never retried.
+    """
+
+
+class StackedEncodingsForbidden(httpx.HTTPError):
+    """
+    The input gzip chunk had stacked (multiple) Content-Encodings.
+    """
 
 
 def limit_body(
@@ -25,6 +34,19 @@ def limit_body(
     An httpx response hook which response limits size and time to decode body
     """
     def hook(response: httpx.Response) -> None:
+        # httpx decodes each listed encoding in turn, and every gzip layer
+        # multiplies the expansion of one network chunk by up to ~1000x.
+        encodings = [
+            value.strip().lower()
+            for value in response.headers.get_list(
+                "Content-Encoding", split_commas=True
+            )
+        ]
+        if len([e for e in encodings if e != "identity"]) > 1:
+            raise StackedEncodingsForbidden(
+                f"{response.request.url}: stacked Content-Encoding {encodings}"
+            )
+
         deadline = clock() + max_seconds
         chunks: list[bytes] = []
         size = 0
