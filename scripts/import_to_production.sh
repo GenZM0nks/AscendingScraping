@@ -13,12 +13,11 @@
 # Set these, e.g. in your shell profile:
 #   IMPORT_SSH_HOST      the ssh you run when connecting to the vm
 #                        (so ssh monk) or what you set in ~/.ssh/config
-# Optional:
-#   IMPORT_ENV_FILE      env file on the host with POSTGRES_DB,
-#                        IMPORTER_DB_USER and IMPORTER_DB_PASSWORD;
-#                        values may be in single or double quotes
-#                        (default: /etc/ascendingmonk/importer.env; not
-#                        postgres.env, whose loader rejects unknown keys)
+#
+# The credentials come from AscendingMonk's /etc/ascendingmonk/postgres.env
+# on the host (POSTGRES_DB, IMPORTER_DB_USER, IMPORTER_DB_PASSWORD), the
+# same file its provisioning creates the role from, so the password has one
+# source. Only those three values leave the file.
 #
 # The importer role needs only CONNECT and TEMPORARY on the database, USAGE
 # on schema public, and SELECT, INSERT, UPDATE on public.pages.
@@ -37,7 +36,7 @@
 set -euo pipefail
 
 : "${IMPORT_SSH_HOST:?set IMPORT_SSH_HOST to the Docker host}"
-IMPORT_ENV_FILE=${IMPORT_ENV_FILE:-/etc/ascendingmonk/importer.env}
+env_file=/etc/ascendingmonk/postgres.env
 
 scripts=$(cd "$(dirname "$0")" && pwd)
 local_dir=$(mktemp -d)
@@ -78,7 +77,7 @@ scp -q "$scripts/import_pages.sql" "$IMPORT_SSH_HOST:$remote_dir/"
 # ssh joins its arguments into one command line, so quote each one. The
 # quoted 'REMOTE' keeps the script below unexpanded until it runs on the
 # host. bash reads that script from stdin, so nothing in it may read stdin.
-printf -v arguments '%q ' "$remote_dir" "$container" "$IMPORT_ENV_FILE"
+printf -v arguments '%q ' "$remote_dir" "$container" "$env_file"
 # Root takes the deployment lock: the file is root's, and if this user
 # created it (/run is emptied on reboot), fs.protected_regular would stop
 # deploy's `exec 9>` from opening it. flock holds it until bash exits.
@@ -102,18 +101,16 @@ if (( ${#networks[@]} != 1 )); then
 fi
 image=$("${docker[@]}" inspect -f '{{.Config.Image}}' "$container")
 
-# docker run --env-file keeps quotes in values (Compose strips them), so
-# read the values here, stripping one pair of matching quotes
+# Keep only what the import needs: postgres.env also holds the admin and
+# migration passwords. AscendingMonk's loader allows no quotes in it, so
+# values are taken as they are.
 declare -A env
 while IFS= read -r line || [[ -n $line ]]; do
     line=${line%$'\r'}
-    [[ $line =~ ^[[:space:]]*([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]] || continue
-    name=${BASH_REMATCH[1]} value=${BASH_REMATCH[2]}
-    if [[ $value =~ ^\"(.*)\"$ || $value =~ ^\'(.*)\'$ ]]; then
-        value=${BASH_REMATCH[1]}
-    fi
-    env[$name]=$value
-done < <(sudo -n cat "$env_file")
+    [[ $line =~ ^(POSTGRES_DB|IMPORTER_DB_USER|IMPORTER_DB_PASSWORD)=(.*)$ ]] ||
+        continue
+    env[${BASH_REMATCH[1]}]=${BASH_REMATCH[2]}
+done < <(cat "$env_file")
 
 for name in POSTGRES_DB IMPORTER_DB_USER IMPORTER_DB_PASSWORD; do
     if [[ -z ${env[$name]:-} ]]; then
