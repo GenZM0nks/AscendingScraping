@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
 # Imports crawled pages into production's pages table.
 #
-#   scripts/import_to_production.sh [CSV]
+#   scripts/import_to_production.sh --db CRAWL_DB
+#   scripts/import_to_production.sh CSV
 #
-# Without a CSV, runs `ascendingscraping convert` on the default crawl
-# database first. The CSV and import_pages.sql go by scp to a temporary
+# With --db, runs `ascendingscraping convert --db CRAWL_DB` first. There is
+# no default database: crawl and convert pick theirs differently, so the
+# operator names the crawl to import. Before importing, it asks, showing
+# the page count and the source (the crawl's newest fetch, or the CSV's
+# modification time). The CSV and import_pages.sql go by scp to a temporary
 # folder on the Docker host, deleted afterwards. AscendingMonk's own backup
 # script then dumps the database (to /var/backups/ascendingmonk-postgres,
 # kept for 24 hours), and a one-off container on the database's Docker
@@ -38,6 +42,20 @@ set -euo pipefail
 : "${IMPORT_SSH_HOST:?set IMPORT_SSH_HOST to the Docker host}"
 env_file=/etc/ascendingmonk/postgres.env
 
+usage="usage: $0 --db CRAWL_DB | $0 CSV"
+db='' csv=''
+case $# in
+    1) [[ $1 != -* ]] || { echo "$usage" >&2; exit 2; }
+       csv=$1 ;;
+    2) [[ $1 == --db ]] || { echo "$usage" >&2; exit 2; }
+       db=$2 ;;
+    *) echo "$usage" >&2; exit 2 ;;
+esac
+# convert runs from the checkout, so a relative path must be made absolute
+if [[ -n $db && $db != /* ]]; then
+    db=$PWD/$db
+fi
+
 scripts=$(cd "$(dirname "$0")" && pwd)
 local_dir=$(mktemp -d)
 remote_dir=
@@ -61,8 +79,7 @@ if [[ -z $container || $container == *$'\n'* ]]; then
     exit 1
 fi
 
-csv=${1:-}
-if [[ -z $csv ]]; then
+if [[ -n $db ]]; then
     csv=$local_dir/pages.csv
     (cd "$scripts/.." && uv run ascendingscraping convert "$csv")
 fi
