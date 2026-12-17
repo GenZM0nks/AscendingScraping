@@ -14,6 +14,7 @@ from selectolax.lexbor import LexborHTMLParser
 
 from ascendingscraping.crawler.store import _lock
 
+# Oldest first: scripts/import_pages.sql keeps a URL's last row
 _PAGES_SQL = (
     "SELECT canonical, domain, language, fetched_at, html"
     " FROM pages ORDER BY id"
