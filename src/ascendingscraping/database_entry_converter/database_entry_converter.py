@@ -14,10 +14,12 @@ from selectolax.lexbor import LexborHTMLParser
 
 from ascendingscraping.crawler.store import _lock
 
+# Only pages fetched at their own canonical: a claimed rel=canonical alone
+# must not decide which production row a page overwrites.
 # Oldest first: scripts/import_pages.sql keeps a URL's last row
 _PAGES_SQL = (
     "SELECT canonical, domain, language, fetched_at, html"
-    " FROM pages ORDER BY id"
+    " FROM pages WHERE final_url = canonical ORDER BY id"
 )
 
 
@@ -75,7 +77,8 @@ class ColumnConverter():
         self.output_path = output_file_path
 
     def convert(self) -> str:
-        """Write one CSV row per stored page; return the output path."""
+        """Write one CSV row per stored page fetched at its canonical URL;
+        return the output path."""
         functions = self.converter_functions.converter_functions
 
         # Opening the output truncates it: never let that be the database
