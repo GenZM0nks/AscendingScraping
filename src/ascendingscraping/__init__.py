@@ -1,5 +1,6 @@
 """
-Command line: `ascendingscraping crawl [--config PATH] [--db PATH] [--resume]`.
+Command line: `ascendingscraping crawl [--config PATH] [--db PATH] [--resume]`
+and `ascendingscraping convert ...` (see database_entry_converter).
 """
 
 from __future__ import annotations
@@ -7,6 +8,8 @@ from __future__ import annotations
 import argparse
 import logging
 from pathlib import Path
+
+from ascendingscraping import database_entry_converter
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -27,11 +30,15 @@ def main(argv: list[str] | None = None) -> int:
                        help="skip pages earlier runs in the database stored, "
                             "and queue the links they found but never fetched")
 
+    database_entry_converter.add_parser(commands)
+
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO,
                         format="%(asctime)s %(levelname)s %(message)s")
 
+    if args.command == "convert":
+        return database_entry_converter.run(args)
     return _crawl(args.config, args.db, args.resume)
 
 

@@ -85,7 +85,7 @@ def _now() -> str:
 
 
 class DatabaseInUse(Exception):
-    """Another Store, so another crawl, holds this database's lock."""
+    """Another process (a crawl or a convert) holds this database's lock."""
 
 
 def _lock(path: str | Path) -> sqlite3.Connection:
@@ -100,7 +100,7 @@ def _lock(path: str | Path) -> sqlite3.Connection:
         lock.close()
         if "locked" not in str(error):
             raise
-        raise DatabaseInUse(f"another crawl is using {path}") from None
+        raise DatabaseInUse(f"another process is using {path}") from None
     return lock
 
 
