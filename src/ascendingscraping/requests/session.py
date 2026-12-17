@@ -17,11 +17,14 @@ As such, this module allows scraping and crawling.
 
 from __future__ import annotations
 
+import time
+
 import httpx
 
 from ascendingscraping.scraping_agents import ApiAgent, make_agent
 from ascendingscraping.config.config import Configuration
 from ascendingscraping.domain.domain import Disallowed, Domain
+from ascendingscraping.requests.limits import limit_body
 from ascendingscraping.requests.polite_requester import PoliteRequester
 from ascendingscraping.requests.robots import RobotsFetcher
 from ascendingscraping.domain.url import URL
@@ -30,19 +33,33 @@ from ascendingscraping.domain.url import URL
 class Session:
     def __init__(self,
                  config: Configuration,
-                 transport: httpx.BaseTransport | None = None
+                 transport: httpx.BaseTransport | None = None,
+                 sleep=time.sleep,
+                 clock=time.monotonic,
                  ):
         self.configuration = config
 
+        politeness = self.configuration.politeness
         self.client = httpx.Client(
             headers={"User-Agent": config.user_agent},
-            timeout=self.configuration.politeness.timeout_seconds,
+            timeout=politeness.timeout_seconds,
             transport=transport,
+            event_hooks={"response": [limit_body(
+                politeness.max_response_bytes,
+                politeness.max_response_seconds,
+                clock,
+            )]},
         )
 
-        self.polite_requester = PoliteRequester(self.configuration.politeness)
+        # One instance on purpose, shared by RobotsFetcher and every Domain:
+        # it holds the per-host spacing state, so robots.txt, API calls and
+        # page fetches to the same host are all spaced against each other.
+        # Session never sends through it, so it isn't kept as an attribute.
+        polite_requester = PoliteRequester(
+            self.configuration.politeness, sleep=sleep, clock=clock
+        )
         self.robots = RobotsFetcher(
-            self.client, self.polite_requester, config.user_agent
+            self.client, polite_requester, config.user_agent
         )
 
         self.domains = {
@@ -50,7 +67,7 @@ class Session:
                 e,
                 allowlist=config.allowlist,
                 robots=self.robots,
-                polite_requester=self.polite_requester,
+                polite_requester=polite_requester,
                 client=self.client,
                 max_pages=config.max_pages,
                 max_failed_pages=config.max_failed_pages,

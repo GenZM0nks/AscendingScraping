@@ -8,7 +8,11 @@ This is a module, by the way.
 from __future__ import annotations
 
 from ascendingscraping.domain.domain import Domain
-from ascendingscraping.scraping_agents.base_agent import ApiAgent, SearchResult
+from ascendingscraping.scraping_agents.base_agent import (
+    ApiAgent,
+    ApiError,
+    SearchResult,
+)
 from ascendingscraping.scraping_agents.mediawiki import MediaWikiAgent
 from ascendingscraping.scraping_agents.mslearn import MsLearnAgent
 
@@ -18,7 +22,7 @@ AGENTS: dict[str, type[ApiAgent]] = {
 
 
 def make_agent(domain: Domain) -> ApiAgent:
-    kind = domain.api.get("type")
+    kind = domain.entry.api.type if domain.entry.api else None
     try:
         return AGENTS[kind](domain)
     except KeyError:
@@ -26,6 +30,6 @@ def make_agent(domain: Domain) -> ApiAgent:
 
 
 __all__ = [
-    "AGENTS", "ApiAgent", "MediaWikiAgent",
+    "AGENTS", "ApiAgent", "ApiError", "MediaWikiAgent",
     "MsLearnAgent", "SearchResult", "make_agent"
 ]

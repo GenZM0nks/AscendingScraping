@@ -3,7 +3,11 @@
 import pytest
 
 from ascendingscraping.domain.url import URL
-from ascendingscraping.domain.allowlist import Allowlist, AllowlistEntry
+from ascendingscraping.domain.allowlist import (
+    Allowlist,
+    AllowlistEntry,
+    ApiConfiguration,
+)
 
 
 def test_rejects_url_on_same_host_when_patterns_are_empty():
@@ -58,7 +62,7 @@ def test_api_endpoint_is_permitted_without_matching_url_allow():
     entry = AllowlistEntry(
         name="service",
         base_url=URL("https://example.com"),
-        api={"url": URL("https://example.com/api")},
+        api=ApiConfiguration("mediawiki", URL("https://example.com/api")),
         url_allow=(r"^https://example.com/public/",),
     )
 
@@ -70,7 +74,7 @@ def test_api_endpoint_match_ignores_query_string():
     entry = AllowlistEntry(
         name="service",
         base_url=URL("https://example.com"),
-        api={"url": URL("https://example.com/api")},
+        api=ApiConfiguration("mediawiki", URL("https://example.com/api")),
         url_allow=(r"^https://example.com/public/",),
     )
 
@@ -81,7 +85,7 @@ def test_api_endpoint_match_does_not_match_a_different_path():
     entry = AllowlistEntry(
         name="service",
         base_url=URL("https://example.com"),
-        api={"url": URL("https://example.com/api")},
+        api=ApiConfiguration("mediawiki", URL("https://example.com/api")),
         url_allow=(r"^https://example.com/public/",),
     )
 
@@ -116,9 +120,25 @@ def test_api_endpoint_match_compares_normalized_urls():
     entry = AllowlistEntry(
         name="service",
         base_url=URL("https://example.com"),
-        api={"url": URL("https://EXAMPLE.com:443/w/./api.php")},
+        api=ApiConfiguration(
+            "mediawiki", URL("https://EXAMPLE.com:443/w/./api.php")
+        ),
         url_allow=(r"^https://example.com/public/",),
     )
 
     assert entry.permits(URL("https://example.com/w/x/../api.php?a=1"))
     assert not entry.permits(URL("http://example.com/w/api.php"))
+
+
+def test_url_deny_overrides_url_allow_on_decoded_url():
+    entry = AllowlistEntry(
+        name="wiki",
+        base_url=URL("https://da.example"),
+        url_allow=(r"^https://da\.example/wiki/",),
+        url_deny=(r"/wiki/(Speciel|Hjælp):", r"[?&]oldid="),
+    )
+
+    assert entry.permits(URL("https://da.example/wiki/København"))
+    assert not entry.permits(URL("https://da.example/wiki/Speciel:Tilfældig"))
+    assert not entry.permits(URL("https://da.example/wiki/Hj%C3%A6lp:X"))
+    assert not entry.permits(URL("https://da.example/wiki/X?oldid=1"))

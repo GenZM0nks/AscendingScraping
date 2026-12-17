@@ -8,7 +8,12 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import ClassVar
 
+from ascendingscraping.domain.allowlist import ApiConfiguration
 from ascendingscraping.domain.domain import Domain
+
+
+class ApiError(Exception):
+    """The API answered, but not with something the agent can use."""
 
 
 @dataclass(frozen=True)
@@ -23,19 +28,21 @@ class ApiAgent(ABC):
 
     def __init__(self, domain: Domain):
         self.domain = domain
-        self.api = domain.api
+        self.api: ApiConfiguration = domain.entry.api
 
-    @property
-    def check_robots(self) -> bool:
-        return bool(self.api.get("check_robots", True))
-
-    def call(self, parameters: dict):
-        response = self.domain.get(
-            self.api["url"], parameters, check_robots=self.check_robots
-        )
+    def call(self, parameters: dict) -> dict:
+        response = self.domain.call_api(parameters)
 
         response.raise_for_status()
-        return response.json()
+        try:
+            data = response.json()
+        except ValueError as error:
+            raise ApiError(f"{self.domain.name}: not JSON: {error}") from None
+
+        if not isinstance(data, dict):
+            raise ApiError(f"{self.domain.name}: not a JSON object: {data!r}")
+
+        return data
 
     @abstractmethod
     def search(

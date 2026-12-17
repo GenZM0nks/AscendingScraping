@@ -4,6 +4,8 @@ once per origin.
 """
 from __future__ import annotations
 
+import math
+
 import httpx
 
 from ascendingscraping.requests.polite_requester import (
@@ -15,13 +17,25 @@ from ascendingscraping.domain.url import URL
 from urllib.robotparser import RobotFileParser
 
 
+def _round_up_crawl_delay(header: str) -> str:
+    # Returns unchanged if not the Crawl-Delay header
+    key, _, value = header.partition(":")
+    if key.strip().lower() != "crawl-delay":
+        return header
+
+    try:
+        return f"{key}: {math.ceil(float(value.partition('#')[0]))}"
+    except (ValueError, OverflowError):  # garbage, nan, inf
+        return header
+
+
 def _parser(
         text: str = "",
         allow_all: bool = False,
         disallow_all: bool = False
 ) -> RobotFileParser:
     robot_parser = RobotFileParser()
-    robot_parser.parse(text.splitlines())
+    robot_parser.parse([_round_up_crawl_delay(x) for x in text.splitlines()])
     robot_parser.allow_all, robot_parser.disallow_all = allow_all, disallow_all
     return robot_parser
 
@@ -46,13 +60,14 @@ class RobotsFetcher:
     def _fetch(self, origin: str) -> RobotFileParser:
         robots_url = URL(origin + "/robots.txt")
 
-        def same_host_only(target: URL) -> None:
-            if target.host != robots_url.host:
-                raise Disallowed(f"{robots_url} redirects off-host: {target}")
+        def same_robots_only(target: URL) -> None:
+            if (target.origin != robots_url.origin
+                    or target.path != robots_url.path):
+                raise Disallowed(f"{robots_url} redirects away: {target}")
 
         try:
             response = self.politeness.send_following_redirects(
-                self.client, robots_url, admit_redirect=same_host_only
+                self.client, robots_url, admit_redirect=same_robots_only
             )
 
         # DelayTooLarge: the server's Retry-After exceeded

@@ -3,42 +3,63 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Any
 from urllib.parse import unquote
 
 from .url import URL
 
 
 @dataclass(frozen=True)
+class ApiConfiguration:
+    """An entry's search API: the `api:` block in config.yaml."""
+    type: str  # picks the ApiAgent, e.g. "mediawiki"
+    url: URL
+    check_robots: bool = True
+    # language -> locale, e.g. {"da": "da-dk"}; the first is the default
+    locales: Mapping[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
 class AllowlistEntry:
     name: str
     base_url: URL
-    api: dict[URL, Any] = field(default_factory=dict)
+    api: ApiConfiguration | None = None
     url_allow: tuple[str, ...] = ()  # regexes from config; empty => nothing
+    url_deny: tuple[str, ...] = ()  # regexes refused even if url_allow hits
+    seeds: tuple[URL, ...] = ()  # where a crawl of this entry starts
+    language: tuple[str, ...] = ()  # e.g. ("da",); empty => use api.locales
+    # element id (no "#"): only links inside it are crawled; None => all
+    links_within: str | None = None
+
+    @property
+    def languages(self) -> tuple[str, ...]:
+        """Languages this entry serves: `language`, else api.locales' keys."""
+        if self.language:
+            return self.language
+        return tuple(self.api.locales) if self.api else ()
 
     @property
     def host(self) -> str:
         return self.base_url.host
 
-    @property
-    def api_url(self) -> URL | None:
-        return self.api.get("url")
-
     def permits(self, url: URL) -> bool:
+        """The entry's own API endpoint, or a URL that matches url_allow
+        and no url_deny (traps like Special:Random, talk pages, ...)."""
         if url.host != self.host:
             return False
-        if self._is_api_endpoint(url):
+        if self.is_api_endpoint(url):
             return True  # the domain's own API endpoint
         decoded = unquote(url.raw)
+        if any(re.search(p, decoded) for p in self.url_deny):
+            return False
         return any(re.search(p, decoded) for p in self.url_allow)
 
-    def _is_api_endpoint(self, url: URL) -> bool:
-        api_url = self.api_url
+    def is_api_endpoint(self, url: URL) -> bool:
         return (
-            api_url is not None
-            and url.origin == api_url.origin
-            and url.path == api_url.path
+            self.api is not None
+            and url.origin == self.api.url.origin
+            and url.path == self.api.url.path
         )
 
 

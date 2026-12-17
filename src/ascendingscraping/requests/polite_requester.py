@@ -135,7 +135,7 @@ class PoliteRequester:
             except httpx.TransportError as error:
                 if attempt == max_retries:
                     raise httpx.TransportError(
-                        f"{url}: No OK after {max_retries} tries"
+                        f"{url} unreachable: exhausted {max_retries} retries"
                     ) from error
 
                 self._sleep(_backoff(attempt + 1))
@@ -151,10 +151,6 @@ class PoliteRequester:
                 return response
 
             self._sleep(wait)
-
-        raise httpx.ConnectError(
-            f"{url} unreachable: exhausted {max_retries} retries"
-        )
 
 
 def _get_redirect_target(url: URL, response: httpx.Response) -> URL | None:
