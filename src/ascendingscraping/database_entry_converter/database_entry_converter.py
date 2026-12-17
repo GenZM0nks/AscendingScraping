@@ -81,8 +81,16 @@ class ColumnConverter():
     def convert(self) -> str:
         """Write one CSV row per stored page fetched at its canonical URL;
         return the output path."""
+        self._check_output()
         functions = self.converter_functions.converter_functions
 
+        with closing(_lock(self.db_path)):
+            _write_atomically(Path(self.output_path), functions,
+                              self._get_rows(functions.values()))
+
+        return str(self.output_path)
+
+    def _check_output(self) -> None:
         # Replacing the output must never hit the database or its lock file
         # (a CSV in place of the lock file breaks every later run)
         for protected in (self.db_path, lock_path(self.db_path)):
@@ -92,40 +100,28 @@ class ColumnConverter():
                     " used by the crawl database"
                 )
 
-        # Write beside the output, then rename: a failed or interrupted run
-        # leaves the previous CSV whole instead of a valid-looking prefix
-        output_path = Path(self.output_path)
-        partial = output_path.with_name(
-            f".{output_path.name}.{os.getpid()}.partial"
-        )
-        try:
-            with closing(_lock(self.db_path)), \
-                    closing(self._connect()) as connection, \
-                    open(partial, "x", newline="", encoding="utf-8") as output:
-
-                writer = csv.writer(output)
-                writer.writerow(functions)
-
-                for *row, compressed in connection.execute(_PAGES_SQL):
-                    html = zlib.decompress(compressed).decode("utf-8")
-                    page = CrawledPage(*row, LexborHTMLParser(html))
-                    writer.writerow([
-                        function.conversion_function(page)
-                        for function in functions.values()
-                    ])
-
-                output.flush()
-                os.fsync(output.fileno())
-
-            os.replace(partial, output_path)
-        except BaseException:  # also Ctrl-C
-            partial.unlink(missing_ok=True)
-            raise
-
-        return str(self.output_path)
-
-    def _connect(self) -> sqlite3.Connection:
+    def _get_rows(self, functions):
         # Read-only, so a wrong path fails instead of creating an empty DB
-        return sqlite3.connect(
-            f"{Path(self.db_path).resolve().as_uri()}?mode=ro", uri=True
-        )
+        uri = f"{Path(self.db_path).resolve().as_uri()}?mode=ro"
+        with closing(sqlite3.connect(uri, uri=True)) as connection:
+            for *row, compressed in connection.execute(_PAGES_SQL):
+                html = zlib.decompress(compressed).decode("utf-8")
+                page = CrawledPage(*row, LexborHTMLParser(html))
+                yield [f.conversion_function(page) for f in functions]
+
+
+def _write_atomically(path: Path, header, rows) -> None:
+    # Write beside the output, then rename: a failed or interrupted run
+    # leaves the previous CSV whole instead of a valid-looking broken one
+    partial = path.with_name(f".{path.name}.{os.getpid()}.partial")
+    try:
+        with open(partial, "x", newline="", encoding="utf-8") as output:
+            writer = csv.writer(output)
+            writer.writerow(header)
+            writer.writerows(rows)
+            output.flush()
+            os.fsync(output.fileno())
+        os.replace(partial, path)
+    except BaseException:  # also Ctrl-C
+        partial.unlink(missing_ok=True)
+        raise
