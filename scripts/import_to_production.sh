@@ -26,7 +26,13 @@
 # The database container is found by its Compose labels: the postgres
 # service of AscendingMonk's ascendingmonk-deploy project.
 #
-# On the host, docker and reading the env file run through passwordless sudo.
+# The backup and the import hold AscendingMonk's deployment lock, so they
+# never overlap a deploy, a rollback or another import. Whoever comes second
+# fails at once: deploys and rollbacks don't wait for an import, and an
+# import doesn't wait for them.
+#
+# On the host, the remote part runs as root through passwordless sudo
+# (flock, which takes the lock; inside it, docker and reading the env file).
 
 set -euo pipefail
 
@@ -73,8 +79,16 @@ scp -q "$scripts/import_pages.sql" "$IMPORT_SSH_HOST:$remote_dir/"
 # quoted 'REMOTE' keeps the script below unexpanded until it runs on the
 # host. bash reads that script from stdin, so nothing in it may read stdin.
 printf -v arguments '%q ' "$remote_dir" "$container" "$IMPORT_ENV_FILE"
+# Root takes the deployment lock: the file is root's, and if this user
+# created it (/run is emptied on reboot), fs.protected_regular would stop
+# deploy's `exec 9>` from opening it. flock holds it until bash exits.
+lock=/run/lock/ascendingmonk-deploy.lock
+busy=75
+status=0
 # shellcheck disable=SC2029  # expanding here is the point
-ssh "$IMPORT_SSH_HOST" "bash -s -- $arguments" <<'REMOTE'
+ssh "$IMPORT_SSH_HOST" \
+    "sudo -n flock -n -E $busy $lock bash -s -- $arguments" \
+    <<'REMOTE' || status=$?
 set -euo pipefail
 dir=$1 container=$2 env_file=$3
 docker=(sudo -n docker)
@@ -124,3 +138,9 @@ fi
     -v "$dir:/import:ro,z" "$image" \
     psql -f /import/import_pages.sql < "$dir/pages.csv"
 REMOTE
+
+if (( status == busy )); then
+    echo "A deploy, rollback or import holds $lock on $IMPORT_SSH_HOST;" \
+         "nothing imported. Try again when it's done." >&2
+fi
+exit "$status"
