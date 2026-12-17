@@ -3,6 +3,7 @@ DatabaseEntryConverter: Reads HTML from pages in crawler output DB
 and extracts text content into database column values.
 """
 import csv
+import os
 import sqlite3
 import zlib
 from contextlib import closing
@@ -87,21 +88,35 @@ class ColumnConverter():
                 f"output {self.output_path} is the crawl database"
             )
 
-        with closing(_lock(self.db_path)), \
-                closing(self._connect()) as connection, \
-                open(self.output_path, "w", newline="",
-                     encoding="utf-8") as output:
+        # Write beside the output, then rename: a failed or interrupted run
+        # leaves the previous CSV whole instead of a valid-looking prefix
+        output_path = Path(self.output_path)
+        partial = output_path.with_name(
+            f".{output_path.name}.{os.getpid()}.partial"
+        )
+        try:
+            with closing(_lock(self.db_path)), \
+                    closing(self._connect()) as connection, \
+                    open(partial, "x", newline="", encoding="utf-8") as output:
 
-            writer = csv.writer(output)
-            writer.writerow(functions)
+                writer = csv.writer(output)
+                writer.writerow(functions)
 
-            for *row, compressed in connection.execute(_PAGES_SQL):
-                html = zlib.decompress(compressed).decode("utf-8")
-                page = CrawledPage(*row, LexborHTMLParser(html))
-                writer.writerow([
-                    function.conversion_function(page)
-                    for function in functions.values()
-                ])
+                for *row, compressed in connection.execute(_PAGES_SQL):
+                    html = zlib.decompress(compressed).decode("utf-8")
+                    page = CrawledPage(*row, LexborHTMLParser(html))
+                    writer.writerow([
+                        function.conversion_function(page)
+                        for function in functions.values()
+                    ])
+
+                output.flush()
+                os.fsync(output.fileno())
+
+            os.replace(partial, output_path)
+        except BaseException:  # also Ctrl-C
+            partial.unlink(missing_ok=True)
+            raise
 
         return str(self.output_path)
 
