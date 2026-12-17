@@ -1,5 +1,5 @@
 """
-Command line: `ascendingscraping convert [--db PATH] OUT_SINK_PATH`.
+Command line: `ascendingscraping convert --db PATH OUT_SINK_PATH`.
 """
 
 from __future__ import annotations
@@ -7,8 +7,6 @@ from __future__ import annotations
 import argparse
 import logging
 from pathlib import Path
-
-DEFAULT_DB = Path(__file__).resolve().parents[3] / "crawl.sqlite3"
 
 
 def add_parser(commands: argparse._SubParsersAction) -> None:
@@ -20,9 +18,10 @@ def add_parser(commands: argparse._SubParsersAction) -> None:
     convert.add_argument(
         "--db",
         type=Path,
-        default=DEFAULT_DB,
-        help="Path to the crawled database "
-        "(default: <PROJECT_ROOT>/crawl.sqlite3)"
+        required=True,
+        # No default: crawl picks its database from config, so a default
+        # here could quietly convert a different crawl
+        help="Path to the crawled database"
     )
 
     convert.add_argument(

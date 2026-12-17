@@ -6,9 +6,9 @@
 #
 # With --db, runs `ascendingscraping convert --db CRAWL_DB` first. There is
 # no default database: crawl and convert pick theirs differently, so the
-# operator names the crawl to import. Before importing, it asks, showing
-# the page count and the source (the crawl's newest fetch, or the CSV's
-# modification time). The CSV and import_pages.sql go by scp to a temporary
+# operator names the crawl to import. Before importing, it asks, naming
+# the source (the crawl database, or the CSV). The CSV and
+# import_pages.sql go by scp to a temporary
 # folder on the Docker host, deleted afterwards. AscendingMonk's own backup
 # script then dumps the database (to /var/backups/ascendingmonk-postgres,
 # kept for 24 hours), and a one-off container on the database's Docker
@@ -81,10 +81,11 @@ fi
 
 if [[ -n $db ]]; then
     csv=$local_dir/pages.csv
-    (cd "$scripts/.." && uv run ascendingscraping convert "$csv")
+    (cd "$scripts/.." && uv run ascendingscraping convert --db "$db" "$csv")
 fi
 
-read -rp "Import $csv into $container on $IMPORT_SSH_HOST? [y/N] " answer
+read -rp "Import ${db:-$csv} into $container on $IMPORT_SSH_HOST? [y/N] " \
+    answer
 [[ $answer == [yY] ]] || { echo "Nothing imported."; exit 1; }
 
 remote_dir=$(ssh "$IMPORT_SSH_HOST" mktemp -d)
