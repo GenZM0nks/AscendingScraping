@@ -25,15 +25,16 @@ _PAGES_SQL = (
 
 
 class OutputIsDatabase(ValueError):
-    """The output path names the crawl database itself."""
+    """The output path names the crawl database or its lock file."""
 
 
 def _same_file(a: Path, b: Path) -> bool:
-    """True if both paths reach one file (also via symlinks or hardlinks)."""
+    """True if both paths reach one file (also via symlinks or hardlinks).
+    A missing file still matches its own path: the lock file appears later."""
     try:
         return Path(a).samefile(b)
     except FileNotFoundError:
-        return False
+        return Path(a).resolve() == Path(b).resolve()
 
 
 @dataclass(frozen=True)
@@ -82,11 +83,14 @@ class ColumnConverter():
         return the output path."""
         functions = self.converter_functions.converter_functions
 
-        # Opening the output truncates it: never let that be the database
-        if _same_file(self.output_path, self.db_path):
-            raise OutputIsDatabase(
-                f"output {self.output_path} is the crawl database"
-            )
+        # Replacing the output must never hit the database or its lock file
+        # (_lock opens f"{db_path}.lock"; CSV there breaks every later run)
+        for protected in (self.db_path, f"{self.db_path}.lock"):
+            if _same_file(self.output_path, protected):
+                raise OutputIsDatabase(
+                    f"output {self.output_path} is {protected},"
+                    " used by the crawl database"
+                )
 
         # Write beside the output, then rename: a failed or interrupted run
         # leaves the previous CSV whole instead of a valid-looking prefix
