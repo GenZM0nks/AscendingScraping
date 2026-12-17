@@ -40,6 +40,8 @@ def run(args: argparse.Namespace) -> int:
 
 def _convert(db_path: Path, out_sink_path: Path) -> int:
     from ascendingscraping.crawler.store import DatabaseInUse
+    from ascendingscraping.database_entry_converter.database_entry_converter \
+        import OutputIsDatabase
     from ascendingscraping.database_entry_converter.default_column_converter \
         import DefaultColumnConverter
 
@@ -49,7 +51,7 @@ def _convert(db_path: Path, out_sink_path: Path) -> int:
 
     try:
         output = DefaultColumnConverter(db_path, out_sink_path).convert()
-    except DatabaseInUse as error:
+    except (DatabaseInUse, OutputIsDatabase) as error:
         logging.error("%s", error)
         return 1
 

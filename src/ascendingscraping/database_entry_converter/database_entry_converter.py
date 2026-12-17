@@ -21,6 +21,18 @@ _PAGES_SQL = (
 )
 
 
+class OutputIsDatabase(ValueError):
+    """The output path names the crawl database itself."""
+
+
+def _same_file(a: Path, b: Path) -> bool:
+    """True if both paths reach one file (also via symlinks or hardlinks)."""
+    try:
+        return Path(a).samefile(b)
+    except FileNotFoundError:
+        return False
+
+
 @dataclass(frozen=True)
 class CrawledPage:
     """One stored page, as conversion functions get it."""
@@ -65,6 +77,12 @@ class ColumnConverter():
     def convert(self) -> str:
         """Write one CSV row per stored page; return the output path."""
         functions = self.converter_functions.converter_functions
+
+        # Opening the output truncates it: never let that be the database
+        if _same_file(self.output_path, self.db_path):
+            raise OutputIsDatabase(
+                f"output {self.output_path} is the crawl database"
+            )
 
         with closing(_lock(self.db_path)), \
                 closing(self._connect()) as connection, \
