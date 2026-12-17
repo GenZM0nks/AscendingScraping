@@ -33,6 +33,9 @@ ORDER BY url, copy_order DESC;
 -- get one title (one heading on one site). That clash would abort the whole
 -- import, so a title goes to one URL: the one holding it in production,
 -- else the first by URL. The other rows are skipped and listed below.
+-- The lock (held to COMMIT) stops another import from taking a title
+-- between this check and the insert; readers aren't blocked.
+LOCK TABLE public.pages IN SHARE ROW EXCLUSIVE MODE;
 CREATE TEMP TABLE skipped ON COMMIT DROP AS
 SELECT title, url
 FROM (
