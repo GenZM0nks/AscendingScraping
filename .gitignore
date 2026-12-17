@@ -232,3 +232,6 @@ __marimo__/
 crawl.sqlite3
 crawl.sqlite3-journal
 crawl.sqlite3.lock
+
+# Database-ready pages
+*.csv
