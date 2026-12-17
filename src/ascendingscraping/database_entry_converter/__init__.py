@@ -40,16 +40,15 @@ def run(args: argparse.Namespace) -> int:
 
 def _convert(db_path: Path, out_sink_path: Path) -> int:
     from ascendingscraping.crawler.store import DatabaseInUse
-    from ascendingscraping.database_entry_converter.database_entry_converter \
-        import ColumnConverter, ColumnConverterFunctions
+    from ascendingscraping.database_entry_converter.default_column_converter \
+        import DefaultColumnConverter
 
     if not db_path.is_file():
         logging.error("no crawl database at %s", db_path)
         return 1
 
-    columns = ColumnConverterFunctions({})  # TODO: the real columns
     try:
-        output = ColumnConverter(columns, db_path, out_sink_path).convert()
+        output = DefaultColumnConverter(db_path, out_sink_path).convert()
     except DatabaseInUse as error:
         logging.error("%s", error)
         return 1

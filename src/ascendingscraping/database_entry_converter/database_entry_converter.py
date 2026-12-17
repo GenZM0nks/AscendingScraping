@@ -14,20 +14,30 @@ from selectolax.lexbor import LexborHTMLParser
 
 from ascendingscraping.crawler.store import _lock
 
-# Columns every output row starts with, before the converted ones
-_BASE_COLUMNS = ("url", "fetched_at")
+_PAGES_SQL = (
+    "SELECT canonical, domain, language, fetched_at, html"
+    " FROM pages ORDER BY id"
+)
 
-_PAGES_SQL = "SELECT canonical, fetched_at, html FROM pages ORDER BY id"
+
+@dataclass(frozen=True)
+class CrawledPage:
+    """One stored page, as conversion functions get it."""
+    url: str  # canonical
+    domain: str  # allowlist entry name
+    language: str | None
+    fetched_at: str
+    tree: LexborHTMLParser  # the whole document, parsed
 
 
 @dataclass(frozen=True)
 class ColumnConversionFunction:
     """
-    A function to convert HTML into a column value for
+    A function to convert a crawled page into a column value for
     AscendingMonk's database
     """
     column_to_output: str
-    conversion_function: Callable[[str], Any]
+    conversion_function: Callable[[CrawledPage], Any]
 
 
 @dataclass(frozen=True)
@@ -37,11 +47,6 @@ class ColumnConverterFunctions:
     from HTML
     """
     converter_functions: Dict[str, ColumnConversionFunction]
-
-
-def _body(html: str) -> str:
-    body = LexborHTMLParser(html).body
-    return body.html if body is not None else html
 
 
 class ColumnConverter():
@@ -59,11 +64,6 @@ class ColumnConverter():
     def convert(self) -> str:
         """Write one CSV row per stored page; return the output path."""
         functions = self.converter_functions.converter_functions
-        clashes = set(functions) & set(_BASE_COLUMNS)
-        if clashes:
-            raise ValueError(
-                f"attempt to modify reserved columns: {sorted(clashes)}"
-            )
 
         with closing(_lock(self.db_path)), \
                 closing(self._connect()) as connection, \
@@ -71,12 +71,13 @@ class ColumnConverter():
                      encoding="utf-8") as output:
 
             writer = csv.writer(output)
-            writer.writerow(_BASE_COLUMNS + tuple(functions))
+            writer.writerow(functions)
 
-            for url, fetched_at, compressed in connection.execute(_PAGES_SQL):
-                body = _body(zlib.decompress(compressed).decode("utf-8"))
-                writer.writerow([url, fetched_at] + [
-                    function.conversion_function(body)
+            for *row, compressed in connection.execute(_PAGES_SQL):
+                html = zlib.decompress(compressed).decode("utf-8")
+                page = CrawledPage(*row, LexborHTMLParser(html))
+                writer.writerow([
+                    function.conversion_function(page)
                     for function in functions.values()
                 ])
 
