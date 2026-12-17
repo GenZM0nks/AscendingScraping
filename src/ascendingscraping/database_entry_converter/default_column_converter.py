@@ -32,6 +32,14 @@ _NOISE_SELECTOR = ", ".join((
     "#at-a-glance", ".is-hidden-tablet",
 ))
 
+# Elements whose text starts and ends a line
+_BLOCK_SELECTOR = ", ".join((
+    "address", "article", "aside", "blockquote", "caption", "dd", "details",
+    "div", "dl", "dt", "fieldset", "figcaption", "footer", "form",
+    "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr", "li", "main", "nav",
+    "ol", "p", "pre", "section", "summary", "table", "tr", "ul",
+))
+
 # Wikipedia sections (by heading id) holding no article text
 _NOISE_SECTIONS = (
     "References", "Notes", "Citations", "See_also", "External_links",
@@ -140,9 +148,21 @@ def _content(page: CrawledPage) -> str:
     while heading := copy.css_first(_NOISE_SECTION_SELECTOR):
         heading.parent.parent.decompose()
 
+    # A space, so "end.<sup>[1]</sup>Next" doesn't become "end.Next"
     while node := copy.css_first(_NOISE_SELECTOR):
-        node.decompose()
+        node.replace_with(" ")
 
+    # text() joins text nodes as they are, so <p>a</p><p>b</p> gives "ab".
+    # Mark block boundaries ourselves; inline tags (Hel<em>lo</em>) still join
+    for node in copy.css(_BLOCK_SELECTOR):
+        node.insert_before("\n")
+        node.insert_after("\n")
+    for node in copy.css("td, th"):
+        node.insert_after(" ")
+    for node in copy.css("br"):
+        node.replace_with("\n")
+
+    # One line per block, single spaces inside, no blank lines
     lines = (" ".join(line.split()) for line in copy.body.text().splitlines())
     return "\n".join(line for line in lines if line)
 
