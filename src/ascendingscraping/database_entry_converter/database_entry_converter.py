@@ -13,7 +13,7 @@ from pathlib import Path
 
 from selectolax.lexbor import LexborHTMLParser
 
-from ascendingscraping.crawler.store import _lock
+from ascendingscraping.crawler.store import _lock, lock_path
 
 # Only pages fetched at their own canonical: a claimed rel=canonical alone
 # must not decide which production row a page overwrites.
@@ -84,8 +84,8 @@ class ColumnConverter():
         functions = self.converter_functions.converter_functions
 
         # Replacing the output must never hit the database or its lock file
-        # (_lock opens f"{db_path}.lock"; CSV there breaks every later run)
-        for protected in (self.db_path, f"{self.db_path}.lock"):
+        # (a CSV in place of the lock file breaks every later run)
+        for protected in (self.db_path, lock_path(self.db_path)):
             if _same_file(self.output_path, protected):
                 raise OutputIsDatabase(
                     f"output {self.output_path} is {protected},"

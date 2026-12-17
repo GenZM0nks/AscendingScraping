@@ -88,12 +88,19 @@ class DatabaseInUse(Exception):
     """Another process (a crawl or a convert) holds this database's lock."""
 
 
+def lock_path(path: str | Path) -> Path:
+    """The lock file of a database, beside the file it names: every path to
+    one database (symlinks, relative paths) shares one lock."""
+    resolved = Path(path).resolve()
+    return resolved.with_name(f"{resolved.name}.lock")
+
+
 def _lock(path: str | Path) -> sqlite3.Connection:
     """
     Hold an exclusive transaction lock until
     the returned connection is closed. Crashes / aborts unlock it.
     """
-    lock = sqlite3.connect(f"{path}.lock", timeout=0, isolation_level=None)
+    lock = sqlite3.connect(lock_path(path), timeout=0, isolation_level=None)
     try:
         lock.execute("BEGIN EXCLUSIVE")
     except sqlite3.OperationalError as error:
