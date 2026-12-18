@@ -5,7 +5,7 @@ from dataclasses import replace
 
 import pytest
 
-from ascendingscraping.crawler.store import Page, Store
+from ascendingscraping.crawler.store import DatabaseInUse, Page, Store
 
 PAGE = Page(
     url="https://w.example/wiki/A",
@@ -51,6 +51,14 @@ def test_add_page_before_start_run_fails(tmp_path):
     with Store(tmp_path / "out.db") as s:
         with pytest.raises(RuntimeError, match="start_run"):
             s.add_page(PAGE, [])
+
+
+def test_lock_holds_through_a_symlink(tmp_path):
+    link = tmp_path / "link.db"
+    link.symlink_to(tmp_path / "out.db")
+    with Store(tmp_path / "out.db"):
+        with pytest.raises(DatabaseInUse):
+            Store(link)
 
 
 def test_previous_of_empty_db(store):

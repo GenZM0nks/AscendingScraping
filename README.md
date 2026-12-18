@@ -25,3 +25,12 @@ Only links inside the element whose id is the entry's `links_within` (e.g. `mw-c
 - `links`: every out-link of a stored or noindex page. `on_allowlist = 0` means the link was recorded but not crawled, and so does `follow = 0` (nofollow).
 - `visited`: every URL we got a page from, as requested and after redirects, stored or not (noindex, duplicate, not HTML).
 - `fetches`: what happened to each URL (stored / failed / skipped, with the reason).
+
+## Importing into AscendingMonk
+```
+uv run ascendingscraping convert --db crawl.sqlite3 pages.csv
+psql -f scripts/import_pages.sql < pages.csv
+```
+`psql` connects with the `PG*` environment variables (`PGHOST`, `PGDATABASE`, `PGUSER`, `PGPASSWORD`, `PGSSLMODE`), as AscendingMonk's importer role, which may only create temporary tables and read, add and update `pages`. Pages are upserted by `url` in one transaction, so any error rolls back the whole import, and pages missing from the CSV are never deleted. A page whose title (AscendingMonk's primary key) belongs to another URL in production, or to another URL in the CSV that sorts first, is skipped and listed instead.
+
+Production's database is only reachable on its Docker network, so `scripts/import_to_production.sh --db CRAWL_DB` (or `scripts/import_to_production.sh CSV`) does it all from your machine: it converts the named crawl (unless given a CSV), copies the CSV over `scp`, and runs the import in a one-off container on that network. It needs SSH access to the Docker host and `IMPORT_SSH_HOST` set; see the script's header.
