@@ -3,6 +3,7 @@ DatabaseEntryConverter: Reads HTML from pages in crawler output DB
 and extracts text content into database column values.
 """
 import csv
+import logging
 import os
 import sqlite3
 import zlib
@@ -14,6 +15,12 @@ from pathlib import Path
 from selectolax.lexbor import LexborHTMLParser
 
 from ascendingscraping.crawler.store import _lock, lock_path
+
+log = logging.getLogger(__name__)
+
+# The import reads an empty field as NULL, which these NOT NULL columns
+# reject, failing every other page with it
+_REQUIRED_COLUMNS = ("language", "content")
 
 # Only pages fetched at their own canonical: a claimed rel=canonical alone
 # must not decide which production row a page overwrites.
@@ -79,14 +86,14 @@ class ColumnConverter():
         self.output_path = output_file_path
 
     def convert(self) -> str:
-        """Write one CSV row per stored page fetched at its canonical URL;
-        return the output path."""
+        """Write one CSV row per stored page fetched at its canonical URL,
+        except pages without language or content; return the output path."""
         self._check_output()
         functions = self.converter_functions.converter_functions
 
         with closing(_lock(self.db_path)):
             _write_atomically(Path(self.output_path), functions,
-                              self._get_rows(functions.values()))
+                              self._get_rows(functions))
 
         return str(self.output_path)
 
@@ -107,7 +114,15 @@ class ColumnConverter():
             for *row, compressed in connection.execute(_PAGES_SQL):
                 html = zlib.decompress(compressed).decode("utf-8")
                 page = CrawledPage(*row, LexborHTMLParser(html))
-                yield [f.conversion_function(page) for f in functions]
+                values = {name: f.conversion_function(page)
+                          for name, f in functions.items()}
+                missing = [name for name in _REQUIRED_COLUMNS
+                           if name in values and not values[name]]
+                if missing:
+                    log.warning("skipped, no %s: %s",
+                                " or ".join(missing), page.url)
+                    continue
+                yield list(values.values())
 
 
 def _write_atomically(path: Path, header, rows) -> None:
